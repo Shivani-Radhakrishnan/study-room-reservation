@@ -1,0 +1,25 @@
+{% extends "reservations/base.html" %}
+{% block title %}My reservations{% endblock %}
+{% block content %}
+<h1>My reservations</h1>
+<div class="card">
+  {% if reservations %}
+  <table>
+    <tr><th>ID</th><th>Room</th><th>Start</th><th>End</th><th>People</th><th>Status</th><th></th></tr>
+    {% for r in reservations %}
+    <tr>
+      <td>{{ r.reservation_id }}</td>
+      <td>{{ r.building_code }} {{ r.room_number }}</td>
+      <td>{{ r.start_time.strftime('%Y-%m-%d %H:%M') }}</td>
+      <td>{{ r.end_time.strftime('%H:%M') }}</td>
+      <td>{{ r.number_of_people }}</td>
+      <td><span class="status">{{ r.status }}</span></td>
+      <td><a href="{{ url_for('reservations.detail', reservation_id=r.reservation_id) }}">Manage</a></td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p>No reservations yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

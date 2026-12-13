@@ -1,0 +1,21 @@
+{% extends "reservations/base.html" %}
+{% block title %}Choose student{% endblock %}
+{% block content %}
+<h1>Who are you?</h1>
+<div class="card">
+  <p>There is no login yet, so pick a student to act as. You can only change that student's reservations.</p>
+  <form method="post" class="row">
+    <div style="flex:1">
+      <label for="student_id">Student</label>
+      <select id="student_id" name="student_id" required>
+        {% for s in students %}
+          <option value="{{ s.user_id }}" {% if s.user_id == session.student_id %}selected{% endif %}>
+            {{ s.name }} ({{ s.student_number }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <button type="submit">Continue</button>
+  </form>
+</div>
+{% endblock %}
