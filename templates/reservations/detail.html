@@ -1,0 +1,71 @@
+{% extends "reservations/base.html" %}
+{% block title %}Reservation {{ r.reservation_id }}{% endblock %}
+{% block content %}
+{% set booked = r.status == 'booked' %}
+<h1>Reservation {{ r.reservation_id }} <span class="status">{{ r.status }}</span></h1>
+
+<div class="card">
+  <h2>Details</h2>
+  <table>
+    <tr><th>Room</th><td>{{ r.building_code }} {{ r.room_number }} (fits {{ r.capacity }})</td></tr>
+    <tr><th>Time</th><td>{{ r.start_time.strftime('%Y-%m-%d %H:%M') }} to {{ r.end_time.strftime('%H:%M') }}</td></tr>
+    <tr><th>People</th><td>{{ r.number_of_people }}</td></tr>
+  </table>
+</div>
+
+<div class="card">
+  <h2>Change reservation</h2>
+  <form method="post" action="{{ url_for('reservations.update', reservation_id=r.reservation_id) }}" class="grid">
+    <div>
+      <label for="room_id">Room</label>
+      <select id="room_id" name="room_id" {% if not booked %}disabled{% endif %}>
+        {% for rm in rooms %}
+          <option value="{{ rm.room_id }}" {% if rm.room_id == r.room_id %}selected{% endif %}>
+            {{ rm.building_code }} {{ rm.room_number }} (fits {{ rm.capacity }})
+          </option>
+        {% endfor %}
+      </select>
+    </div>
+    <div>
+      <label for="start_time">Start</label>
+      <input id="start_time" type="datetime-local" name="start_time" value="{{ r.start_time.strftime('%Y-%m-%dT%H:%M') }}" {% if not booked %}disabled{% endif %}>
+    </div>
+    <div>
+      <label for="end_time">End</label>
+      <input id="end_time" type="datetime-local" name="end_time" value="{{ r.end_time.strftime('%Y-%m-%dT%H:%M') }}" {% if not booked %}disabled{% endif %}>
+    </div>
+    <div>
+      <label for="number_of_people">People</label>
+      <input id="number_of_people" type="number" name="number_of_people" value="{{ r.number_of_people }}" {% if not booked %}disabled{% endif %}>
+    </div>
+    <div><button type="submit" {% if not booked %}disabled{% endif %}>Save changes</button></div>
+  </form>
+</div>
+
+<div class="card">
+  <h2>Check in or cancel</h2>
+  <div class="row">
+    <form method="post" action="{{ url_for('reservations.checkin', reservation_id=r.reservation_id) }}">
+      <button type="submit" class="secondary" {% if not booked %}disabled{% endif %}>Check in</button>
+    </form>
+    <form method="post" action="{{ url_for('reservations.cancel', reservation_id=r.reservation_id) }}" class="row" style="flex:1"
+          onsubmit="return confirm('Cancel this reservation?');">
+      <div style="flex:1">
+        <label for="reason">Reason (optional)</label>
+        <input id="reason" name="reason" maxlength="50" placeholder="e.g. plans changed" {% if not booked %}disabled{% endif %}>
+      </div>
+      <button type="submit" {% if not booked %}disabled{% endif %}>Cancel reservation</button>
+    </form>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Status history</h2>
+  <table>
+    <tr><th>#</th><th>Status</th><th>When</th><th>Reason</th></tr>
+    {% for h in history %}
+    <tr><td>{{ h.event_no }}</td><td>{{ h.status }}</td><td>{{ h.changed_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ h.change_reason or '' }}</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endblock %}
