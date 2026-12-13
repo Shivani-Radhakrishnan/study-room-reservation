@@ -142,7 +142,7 @@ TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=3306 TEST_DB_USER=root TEST_DB_PASSWORD= .ve
 
 1. Pull `main`, then make a branch: `git checkout -b yourname/feature`.
 2. Commit, push the branch and open a pull request into `main`. Fill in the template.
-3. CI runs the tests. Someone else looks at the PR, then it is merged.
+3. CI runs the tests. When they pass and your part works, merge your own PR.
 4. After merging, redeploy from Cloud Shell (see above).
 
 Never commit passwords or `.env` files.
