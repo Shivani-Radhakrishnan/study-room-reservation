@@ -5,3 +5,8 @@ __pycache__/
 *.pyc
 app.yaml.example
 SETUP.md
+tests/
+.github/
+pytest.ini
+requirements-dev.txt
+README.md
