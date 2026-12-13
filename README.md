@@ -156,7 +156,7 @@ Never commit passwords or `.env` files.
 | Ziyue Wang | |
 | Meixuan Li | |
 | Shivani Radhakrishnan | **Reservation changes (#1, #2):** `reservations.py` with update, cancel and check-in, each in one transaction with row locks; ownership checks; errors for bad times, capacity, conflicts and closures, with free-room suggestions from `room_is_available()`; notifications and status history on the page; a "Show SQL" view of the last action; 29 tests and the CI workflow.<br>**Repository:** set up this repo, README, PR template and CI. |
-| Yuqing Lei | |
+| Yuqing Lei | **Reports:** Added `/reports` with Q7, Q9, Q12–Q15, date and threshold validation, result tables and SQL previews. Added Phase 4 queries in `sql/dbSQL.sql`. |
 
 <details>
 <summary>Earlier phases</summary>
