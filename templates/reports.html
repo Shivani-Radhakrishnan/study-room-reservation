@@ -1,0 +1,48 @@
+{% extends "reservations/base.html" %}
+{% block title %}Reports{% endblock %}
+{% block content %}
+<h1>Reservation reports</h1>
+<div class="card">
+  <nav class="row" aria-label="Choose report">
+    {% for key, name in titles.items() %}
+    <a href="{{ url_for('reports.index', q=key) }}" title="{{ name }}">{% if key == q %}<strong>Q{{ key }}</strong>{% else %}Q{{ key }}{% endif %} {{ name }}</a>
+    {% endfor %}
+  </nav>
+</div>
+<div class="card">
+  <h2>Q{{ q }}: {{ titles[q] }}</h2>
+  {% if q == '9' %}<p>All statuses count. Rooms without reservations are omitted.</p>
+  {% elif q == '12' %}<p>All statuses count. Ties are included.</p>
+  {% elif q == '14' %}<p>All statuses count. A dash means no reservations.</p>
+  {% elif q == '7' %}<p>Start times use campus time, from midnight to the next midnight, excluding the endpoint.</p>
+  {% elif q == '13' %}<p>Only reservations with status booked count.</p>{% endif %}
+  {% if error %}<p role="alert" class="flash error">{{ error }}</p>{% endif %}
+  <form class="grid" method="get">
+    <input type="hidden" name="q" value="{{ q }}">
+    {% if q == '7' %}
+    <label>Room
+      <select name="room" required>
+        <option value="">Choose a room</option>
+        {% for id in rooms %}<option {% if room == id %}selected{% endif %}>{{ id }}</option>{% endfor %}
+      </select>
+    </label>
+    <label>Start date<input type="date" name="day" value="{{ day }}" required></label>
+    {% elif q == '13' %}
+    <label>More than this many bookings<input name="limit" type="number" min="0" max="999999999" step="1" value="{{ limit }}" required></label>
+    {% endif %}
+    <button name="run" value="1">Run query</button>
+  </form>
+</div>
+{% if rows is not none %}
+<div class="card" style="overflow-x:auto">
+  <h2>{{ rows|length }} result{{ '' if rows|length == 1 else 's' }}</h2>
+  {% if rows %}
+  <table>
+    <thead><tr>{% for col in columns %}<th scope="col">{{ col|replace('_',' ')|capitalize }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for row in rows %}<tr>{% for cell in row %}<td>{{ cell if cell is not none else '—' }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p>No matching records. Try another search.</p>{% endif %}
+  <details class="sql"><summary>Show SQL</summary><pre>{{ sql }}</pre></details>
+</div>
+{% endif %}
+{% endblock %}
