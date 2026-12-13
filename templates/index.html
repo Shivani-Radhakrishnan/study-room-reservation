@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Study Room Reservation System</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f4f5f7; --card: #fff; --text: #1d2330; --muted: #6b7280;
+      --line: #e5e7eb; --brand: #c8102e; --ok: #15803d; --ok-bg: #dcfce7;
+      --bad: #b91c1c; --bad-bg: #fee2e2; --wait: #92400e; --wait-bg: #fef3c7;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--bg); color: var(--text);
+      font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+    header { background: var(--brand); color: #fff; padding: 14px 24px; font-weight: 600; letter-spacing: .3px; }
+    header span { opacity: .8; font-weight: 400; }
+    main { max-width: 720px; margin: 40px auto; padding: 0 16px; }
+    h1 { font-size: 30px; margin: 0 0 6px; }
+    .sub { color: var(--muted); margin: 0 0 28px; }
+    .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px; margin-bottom: 20px;
+      box-shadow: 0 1px 3px rgba(0,0,0,.04); }
+    .card h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .6px; color: var(--muted); margin: 0 0 16px; }
+    .row { display: flex; justify-content: space-between; gap: 16px; padding: 10px 0; border-top: 1px solid var(--line); }
+    .row:first-of-type { border-top: 0; }
+    .row .k { color: var(--muted); }
+    .row .v { font-weight: 500; text-align: right; }
+    .status { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+    .badge { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px; font-weight: 600; font-size: 14px; }
+    .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+    .badge.wait { color: var(--wait); background: var(--wait-bg); }
+    .badge.ok { color: var(--ok); background: var(--ok-bg); }
+    .badge.bad { color: var(--bad); background: var(--bad-bg); }
+    .detail { color: var(--muted); font-size: 14px; margin-top: 12px; }
+    button { background: var(--brand); color: #fff; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    button:hover { filter: brightness(.92); }
+    a { color: var(--brand); }
+    footer { color: var(--muted); font-size: 13px; text-align: center; margin: 32px 0; }
+  </style>
+</head>
+<body>
+  <header>CS 5200 &middot; <span>Database Management Systems</span></header>
+  <main>
+    <h1>Study Room Reservation System</h1>
+    <p class="sub">Project Group 2 &middot; Phase 3: System Setup on Google Cloud</p>
+
+    <div class="card">
+      <h2>Database connection</h2>
+      <div class="status">
+        <span id="badge" class="badge wait">Checking&hellip;</span>
+        <button id="recheck" type="button">Check again</button>
+      </div>
+      <div id="detail" class="detail">Running <code>SELECT 1</code> on the database server.</div>
+    </div>
+
+    <div class="card">
+      <h2>Architecture</h2>
+      <div class="row"><span class="k">Web application server</span><span class="v">Python Flask on Google App Engine</span></div>
+      <div class="row"><span class="k">Database server</span><span class="v">MySQL 8.0 on Google Compute Engine</span></div>
+      <div class="row"><span class="k">Database</span><span class="v"><code>{{ db_name }}</code></span></div>
+      <div class="row"><span class="k">Health endpoint</span><span class="v"><a href="/health">/health</a></span></div>
+    </div>
+  </main>
+  <footer>Meixuan Li &middot; Ziyue Wang &middot; Shivani Radhakrishnan &middot; Yuqing Lei &middot; Fall 2026</footer>
+
+  <script>
+    const badge = document.getElementById("badge");
+    const detail = document.getElementById("detail");
+
+    async function check() {
+      badge.className = "badge wait";
+      badge.textContent = "Checking…";
+      try {
+        const res = await fetch("/health", { cache: "no-store" });
+        const data = await res.json();
+        const time = new Date().toLocaleString();
+        if (res.ok) {
+          badge.className = "badge ok";
+          badge.textContent = "Connected";
+          const db = data.db_exists ? `database ${data.db_name}` : `database ${data.db_name} not created yet`;
+          detail.textContent = `MySQL ${data.mysql_version} · ${db} · checked ${time}`;
+        } else {
+          badge.className = "badge bad";
+          badge.textContent = "Not reachable";
+          detail.textContent = `HTTP ${res.status} · checked ${time}`;
+        }
+      } catch (e) {
+        badge.className = "badge bad";
+        badge.textContent = "Not reachable";
+        detail.textContent = "The health check could not be loaded.";
+      }
+    }
+
+    document.getElementById("recheck").addEventListener("click", check);
+    check();
+  </script>
+</body>
+</html>

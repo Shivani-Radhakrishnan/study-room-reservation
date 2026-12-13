@@ -1,0 +1,14 @@
+# Copy to app.yaml and replace every [PLACEHOLDER] before running `gcloud app deploy`.
+runtime: python313
+entrypoint: gunicorn -b :$PORT main:app
+
+env_variables:
+  DB_HOST: "[VM_PRIVATE_IP]"
+  DB_PORT: "3306"
+  DB_USER: "shivani"
+  DB_NAME: "study_room"
+  DB_PASSWORD_SECRET: "projects/[PROJECT_ID]/secrets/group2-db-password/versions/latest"
+
+vpc_access_connector:
+  name: "projects/[PROJECT_ID]/locations/us-central1/connectors/group2-connector"
+  egress_setting: private-ranges-only

@@ -1,0 +1,7 @@
+.gcloudignore
+.git
+.venv/
+__pycache__/
+*.pyc
+app.yaml.example
+SETUP.md
