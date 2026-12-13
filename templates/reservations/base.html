@@ -52,6 +52,7 @@
 <body>
   <header>
     <a href="/"><strong>CS 5200</strong> · Study Rooms</a>
+    <a href="{{ url_for('reservations.search') }}">Find a room</a>
     <a href="{{ url_for('reservations.mine') }}">My reservations</a>
     <span class="who">
       {% if session.student_id %}Student {{ session.student_id }} · {% endif %}

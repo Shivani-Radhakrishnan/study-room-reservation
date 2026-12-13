@@ -1,4 +1,4 @@
-"""Reservation changes: update, cancel and check in (Shivani's Phase 5 part).
+"""Room search and creation (Meixuan), updates, cancellation and check-in (Shivani).
 
 The rules live in plain functions that take a DB connection, so they can be
 tested without Flask. The routes at the bottom only read the form, call those
@@ -429,3 +429,113 @@ def checkin(reservation_id):
     student_id = _current_student()
     return _run(lambda c, log: check_in(c, student_id, reservation_id, log=log),
                 reservation_id, "Checked in. Enjoy the room!")
+
+
+# Room search and creation share the same campus clock and student session.
+def _booking_slot(fields, now):
+    start = _parse_dt(fields.get("start"), "start time")
+    end = _parse_dt(fields.get("end"), "end time")
+    if start <= now:
+        raise ReservationError("Choose a future start time.")
+    if end <= start:
+        raise ReservationError("End time must be after start time.")
+    try:
+        people = int(fields.get("people", ""))
+    except (ValueError, TypeError):
+        people = 0
+    if not 1 <= people <= 2147483647:
+        raise ReservationError("Enter a positive whole number of people.")
+    return start, end, people
+
+
+def search_rooms(conn, start, end, people, log=None):
+    cur = conn.cursor(dictionary=True)
+    try:
+        _x(cur, log, """
+            SELECT rm.room_id, b.building_name, b.building_code, rm.room_number, rm.capacity,
+                   GROUP_CONCAT(a.amenity_name ORDER BY a.amenity_name) AS amenities
+            FROM ROOM rm JOIN BUILDING b ON b.building_id = rm.building_id
+            LEFT JOIN ROOM_AMENITY ra ON ra.room_id = rm.room_id
+            LEFT JOIN AMENITY a ON a.amenity_id = ra.amenity_id
+            WHERE rm.capacity >= %s AND room_is_available(rm.room_id, %s, %s)
+            GROUP BY rm.room_id, b.building_name, b.building_code, rm.room_number, rm.capacity
+            ORDER BY rm.capacity, b.building_code, rm.room_number
+        """, (people, start, end))
+        return cur.fetchall()
+    finally:
+        cur.close()
+
+
+def create_reservation(conn, student_id, room_id, fields, log=None):
+    cur = conn.cursor(dictionary=True)
+    try:
+        _begin(conn, log)
+        # Lock the same room row as update_reservation before reading availability.
+        _x(cur, log, "SELECT capacity FROM ROOM WHERE room_id = %s FOR UPDATE", (room_id,))
+        room = cur.fetchone()
+        if not room:
+            raise ReservationError("Room not found. Search again.", 404)
+        now = campus_now()
+        start, end, people = _booking_slot(fields, now)
+        if people > room["capacity"]:
+            raise ReservationError("The group exceeds this room's capacity.")
+        _x(cur, log, "SELECT room_is_available(%s, %s, %s) AS available", (room_id, start, end))
+        if not cur.fetchone()["available"]:
+            raise ReservationError("This room is now booked or closed. Search again.", 409)
+        rid = _new_id("R")
+        # trg_reservation_initial_history supplies event 1.
+        _x(cur, log, "INSERT INTO RESERVATION (reservation_id, student_id, room_id, "
+           "number_of_people, start_time, end_time, status, created_at) "
+           "VALUES (%s, %s, %s, %s, %s, %s, 'booked', %s)",
+           (rid, student_id, room_id, people, start, end, now))
+        _x(cur, log, "INSERT INTO NOTIFICATION (notification_id, reservation_id, student_id, "
+           "notification_type, message, created_at) VALUES (%s, %s, %s, 'booking_confirmation', %s, %s)",
+           (_new_id("N"), rid, student_id, "Your room is reserved.", now))
+        _commit(conn, log)
+        return rid
+    except Exception:
+        _rollback(conn, log)
+        raise
+    finally:
+        cur.close()
+
+
+@bp.route("/search", methods=["GET", "POST"])
+def search():
+    student = _current_student()
+    fields = request.form if request.method == "POST" else request.args
+    now = campus_now()
+    default = now.replace(minute=0, second=0) + timedelta(hours=1)
+    values = dict(start=default.strftime("%Y-%m-%dT%H:%M"),
+                  end=(default + timedelta(hours=1)).strftime("%Y-%m-%dT%H:%M"), people="2")
+    log = []
+    rooms, conn, status = None, None, 200
+    if request.method == "GET":
+        session.setdefault("booking_token", uuid.uuid4().hex)
+    if fields or request.method == "POST":
+        values = {key: fields.get(key, "") for key in values}
+        try:
+            if request.method == "POST" and (not session.get("booking_token")
+                    or fields.get("token") != session["booking_token"]
+                    or fields.get("student") != student):
+                raise ReservationError("Student or session changed. Search again.", 403)
+            slot = _booking_slot(values, now)
+            conn = get_connection()
+            if request.method == "POST":
+                rid = create_reservation(conn, student, fields.get("room_id", ""), values, log)
+                session["sql_log"] = _compact_log(log)
+                flash("Room booked. You can view it in My reservations.", "ok")
+                return redirect(url_for("reservations.detail", reservation_id=rid), code=303)
+            rooms = search_rooms(conn, *slot, log=log)
+        except ReservationError as err:
+            flash(str(err), "error")
+            status = err.status
+        except mysql.connector.Error:
+            current_app.logger.exception("Room search or booking failed")
+            flash("Database unavailable. Check My reservations before retrying.", "error")
+            status = 503
+        finally:
+            if conn is not None:
+                conn.close()
+    return render_template("reservations/search.html", form=values, rooms=rooms,
+                           zone=str(CAMPUS_TZ), sql=log), status
