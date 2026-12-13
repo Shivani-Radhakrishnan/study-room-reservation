@@ -7,6 +7,7 @@ env_variables:
   DB_USER: "shivani"
   DB_NAME: "study_room"
   DB_PASSWORD_SECRET: "projects/db-group2-513800/secrets/group2-db-password/versions/latest"
+  FLASK_SECRET_KEY_SECRET: "projects/db-group2-513800/secrets/flask-secret-key/versions/latest"
 
 vpc_access_connector:
   name: "projects/db-group2-513800/locations/us-central1/connectors/group2-connector"

@@ -39,6 +39,15 @@ gcloud secrets add-iam-policy-binding group2-db-password \
   --role="roles/secretmanager.secretAccessor"
 ```
 
+## 4b. Flask secret key (signs the login cookie)
+The key is made by `openssl` and goes straight into Secret Manager, so nobody sees it:
+```
+openssl rand -hex 32 | gcloud secrets create flask-secret-key --data-file=-
+gcloud secrets add-iam-policy-binding flask-secret-key \
+  --member="serviceAccount:db-group2-513800@appspot.gserviceaccount.com" \
+  --role="roles/secretmanager.secretAccessor"
+```
+
 ## 5. Deploy (app.yaml already has the project ID and VM IP)
 ```
 gcloud app deploy app.yaml

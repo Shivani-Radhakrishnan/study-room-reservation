@@ -11,21 +11,23 @@ DB_NAME = os.environ.get("DB_NAME", "study_room_db")
 _password = None
 
 
-def get_db_password():
-    """Read the password from Secret Manager on App Engine, or DB_PASSWORD locally."""
-    global _password
-    if _password is not None:
-        return _password
-
-    secret_name = os.environ.get("DB_PASSWORD_SECRET")
+def read_secret(secret_env, plain_env, default=""):
+    """Read from Secret Manager when <secret_env> names a secret (App Engine),
+    otherwise from the plain <plain_env> variable (local runs)."""
+    secret_name = os.environ.get(secret_env)
     if secret_name:
         from google.cloud import secretmanager
 
         client = secretmanager.SecretManagerServiceClient()
         response = client.access_secret_version(name=secret_name)
-        _password = response.payload.data.decode("utf-8")
-    else:
-        _password = os.environ.get("DB_PASSWORD", "")
+        return response.payload.data.decode("utf-8").strip()
+    return os.environ.get(plain_env, default)
+
+
+def get_db_password():
+    global _password
+    if _password is None:
+        _password = read_secret("DB_PASSWORD_SECRET", "DB_PASSWORD")
     return _password
 
 
