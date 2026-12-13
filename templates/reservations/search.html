@@ -1,0 +1,50 @@
+{% extends "reservations/base.html" %}
+{% block title %}Find a room{% endblock %}
+{% block content %}
+<style>
+  .search-fields {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,194px),1fr));gap:14px}
+  .search-fields input {min-width:0;min-height:40px}
+  .room-option {display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;padding:18px 0;border-top:1px solid var(--line)}
+  .room-option:last-child {padding-bottom:0}
+  .room-option strong {font-size:18px}
+  .room-option p {margin:5px 0 0;line-height:1.5}
+  .search-action {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:18px}
+</style>
+<h1>Find a room</h1>
+<form class="card" method="get" action="{{ url_for('reservations.search') }}">
+  <div class="search-fields">
+    {% for key,title in [('start','Start'),('end','End'),('people','Group size')] %}
+    <div><label for="{{ key }}">{{ title }}</label>
+      <input id="{{ key }}" name="{{ key }}" required value="{{ form[key] }}"
+        {% if key == 'people' %}type="number" min="1" step="1"{% else %}type="datetime-local"{% endif %}>
+    </div>
+    {% endfor %}
+  </div>
+  <div class="search-action"><span class="muted">Campus time · {{ zone }}</span><button>Search rooms</button></div>
+</form>
+{% if rooms is not none %}
+<section class="card">
+  <h2>{{ rooms|length }} available {{ 'room' if rooms|length == 1 else 'rooms' }}</h2>
+  <p>{{ form.start|replace('T',' ') }} – {{ form.end|replace('T',' ') }} · Group of {{ form.people }}</p>
+  {% for room in rooms %}
+  <div class="room-option">
+    <div><strong>{{ room.building_code }} {{ room.room_number }}</strong> &nbsp;
+      <span class="status status-booked">Seats {{ room.capacity }}</span>
+      <p>{{ room.building_name }}</p>
+      {% if room.amenities %}<p class="muted">{{ room.amenities }}</p>{% endif %}
+    </div>
+    <form method="post" action="{{ url_for('reservations.search') }}">
+      {% for key,value in form.items() %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
+      <input type="hidden" name="room_id" value="{{ room.room_id }}">
+      <input type="hidden" name="student" value="{{ session.student_id }}">
+      <input type="hidden" name="token" value="{{ session.booking_token }}">
+      <button aria-label="Book {{ room.building_code }} {{ room.room_number }}">Book room</button>
+    </form>
+  </div>
+  {% else %}
+  <p>No rooms fit this group for the full time. Try a different time or group size.</p>
+  {% endfor %}
+  <details class="sql"><summary>Show SQL</summary><pre>{{ sql|join('\n') }}</pre></details>
+</section>
+{% endif %}
+{% endblock %}
