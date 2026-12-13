@@ -172,3 +172,87 @@ def test_check_in_twice_is_refused(conn):
 def test_check_in_someone_elses_reservation_is_refused(conn):
     with pytest.raises(ReservationError, match="your own"):
         check_in(conn, "U2", "R1", now=datetime(2026, 12, 1, 10, 5))
+
+
+# --- suggestions, SQL log and page helpers --------------------------------
+
+def test_conflict_suggests_free_rooms(conn):
+    with pytest.raises(ReservationError, match="already booked") as exc:
+        _update(conn, room_id="RM2", start_time=datetime(2026, 12, 1, 14, 0), end_time=datetime(2026, 12, 1, 16, 0))
+    assert [r["room_id"] for r in exc.value.suggestions] == ["RM3", "RM1"]
+
+
+def test_too_many_people_suggests_bigger_room(conn):
+    with pytest.raises(ReservationError, match="fits 4") as exc:
+        _update(conn, number_of_people=5)
+    assert [r["room_id"] for r in exc.value.suggestions] == ["RM2"]
+
+
+def test_sql_log_shows_transaction_steps(conn):
+    log = []
+    _update(conn, log=log, end_time=datetime(2026, 12, 1, 11, 30))
+    assert log[0] == "START TRANSACTION" and log[-1] == "COMMIT"
+    assert any("FOR UPDATE" in s for s in log)
+    assert any(s.startswith("UPDATE RESERVATION") and "'R1'" in s for s in log)
+
+    bad = []
+    with pytest.raises(ReservationError):
+        _update(conn, log=bad, number_of_people=9)
+    assert bad[-1] == "ROLLBACK"
+
+
+def test_cancel_log_shows_procedure_call(conn):
+    log = []
+    cancel_reservation(conn, "U1", "R1", "Plans changed", log=log)
+    assert "CALL cancel_reservation('R1', 'Plans changed')" in log
+
+
+def test_check_in_window_is_shorter_for_short_bookings():
+    from reservations import check_in_window
+    start = datetime(2026, 12, 1, 10, 0)
+    assert check_in_window(start, datetime(2026, 12, 1, 10, 10))[1] == datetime(2026, 12, 1, 10, 10)
+    assert check_in_window(start, datetime(2026, 12, 1, 12, 0))[1] == datetime(2026, 12, 1, 10, 15)
+
+
+def test_span_shows_both_dates_past_midnight():
+    from reservations import span_filter
+    assert span_filter(datetime(2026, 12, 1, 10, 0), datetime(2026, 12, 1, 12, 0)) == "2026-12-01 10:00 to 12:00"
+    assert span_filter(datetime(2026, 12, 1, 23, 0), datetime(2026, 12, 2, 1, 0)) == "2026-12-01 23:00 to 2026-12-02 01:00"
+
+
+# --- pages -----------------------------------------------------------------
+
+@pytest.fixture
+def client(conn, monkeypatch):
+    import reservations
+    from main import app
+    monkeypatch.setattr(reservations, "get_connection", lambda: mysql.connector.connect(database=DB, **CFG))
+    app.config["TESTING"] = True
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s["student_id"] = "U1"
+    return c
+
+
+def test_page_keeps_typed_values_after_error(client):
+    r = client.post("/reservations/R1/update", data={
+        "room_id": "RM1", "start_time": "2030-01-01T10:00", "end_time": "2030-01-01T11:00", "number_of_people": "5"})
+    body = r.get_data(as_text=True)
+    assert r.status_code == 400
+    assert "fits 4 people" in body
+    assert 'value="5"' in body and 'value="2030-01-01T10:00"' in body
+    assert "These rooms are free" in body and "SNL 102" in body
+    assert "Show SQL" in body and "ROLLBACK" in body
+
+
+def test_page_shows_notifications_and_hides_forms_after_cancel(client):
+    r = client.post("/reservations/R1/cancel", data={"reason": "Plans changed"}, follow_redirects=True)
+    body = r.get_data(as_text=True)
+    assert "Reservation cancelled." in body
+    assert "Your reservation R1 was cancelled." in body
+    assert "Save changes" not in body and "can't be changed" in body
+    assert "CALL cancel_reservation" in body
+
+
+def test_page_other_student_gets_403(client):
+    assert client.get("/reservations/R2").status_code == 403
