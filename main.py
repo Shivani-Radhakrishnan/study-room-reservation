@@ -3,16 +3,15 @@
 Minimal Flask app for Google App Engine. It shows a homepage and a /health
 route that runs SELECT 1 against the MySQL server on the Compute Engine VM.
 """
-import os
-
 from flask import Flask, jsonify, render_template
 
-from db import DB_NAME, get_connection
+from db import DB_NAME, get_connection, read_secret
 from reservations import bp as reservations_bp
 
 app = Flask(__name__)
-# Needed for the session (who is acting) and flash messages.
-app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-only-change-me")
+# Signs the session cookie (who is acting) and flash messages.
+# On App Engine it comes from Secret Manager; locally a dev key is fine.
+app.secret_key = read_secret("FLASK_SECRET_KEY_SECRET", "FLASK_SECRET_KEY", "dev-only-change-me")
 app.register_blueprint(reservations_bp)
 
 
