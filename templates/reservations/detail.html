@@ -3,83 +3,84 @@
 {% block content %}
 {% set booked = r.status == 'booked' %}
 
+<a class="back" href="{{ url_for('reservations.mine') }}">← My reservations</a>
+
 {% if error %}
 <div class="flash error">
-  {{ error }}
-  {% if suggestions %}
-    <div style="margin-top:6px">These rooms are free at that time:</div>
-    <ul>
-      {% for s in suggestions %}<li>{{ s.building_code }} {{ s.room_number }} (fits {{ s.capacity }})</li>{% endfor %}
-    </ul>
-  {% endif %}
+  <div>
+    {{ error }}
+    {% if suggestions %}
+      <div class="hint">These rooms are free at that time:</div>
+      <ul>
+        {% for s in suggestions %}<li>{{ s.building_code }} {{ s.room_number }} (fits {{ s.capacity }})</li>{% endfor %}
+      </ul>
+    {% endif %}
+  </div>
 </div>
 {% endif %}
 
 <h1>Reservation {{ r.reservation_id }} <span class="status status-{{ r.status }}">{{ r.status | replace('_', ' ') }}</span></h1>
+<p class="subtitle">{{ r.building_code }} {{ r.room_number }} · {{ r.start_time | span(r.end_time) }}</p>
 
-<div class="card">
-  <h2>Details</h2>
-  <table>
-    <tr><th>Room</th><td>{{ r.building_code }} {{ r.room_number }} (fits {{ r.capacity }})</td></tr>
-    <tr><th>Time</th><td>{{ r.start_time | span(r.end_time) }}</td></tr>
-    <tr><th>People</th><td>{{ r.number_of_people }}</td></tr>
-  </table>
-  {% if sql_log %}
-  <details class="sql">
-    <summary>Show SQL from the last action</summary>
-    <pre>{{ sql_log | join(';\n') }};</pre>
-  </details>
-  {% endif %}
+<div class="stats">
+  <div class="stat"><div class="k">Room</div><div class="v">{{ r.building_code }} {{ r.room_number }}</div><div class="s">Fits {{ r.capacity }} people</div></div>
+  <div class="stat"><div class="k">When</div><div class="v">{{ r.start_time.strftime('%a, %b %d') }}</div><div class="s">{{ r.start_time.strftime('%H:%M') }} – {{ r.end_time.strftime('%H:%M') }}{% if r.end_time.date() != r.start_time.date() %} (next day){% endif %}</div></div>
+  <div class="stat"><div class="k">Group</div><div class="v">{{ r.number_of_people }} {{ 'person' if r.number_of_people == 1 else 'people' }}</div><div class="s">Booked by student {{ r.student_id }}</div></div>
 </div>
 
 {% if booked %}
 <div class="card">
   <h2>Change reservation</h2>
-  <form method="post" action="{{ url_for('reservations.update', reservation_id=r.reservation_id) }}" class="grid">
-    <div>
-      <label for="room_id">Room</label>
-      <select id="room_id" name="room_id">
-        {% for rm in rooms %}
-          <option value="{{ rm.room_id }}" {% if rm.room_id == form.room_id %}selected{% endif %}>
-            {{ rm.building_code }} {{ rm.room_number }} (fits {{ rm.capacity }})
-          </option>
-        {% endfor %}
-      </select>
+  <form method="post" action="{{ url_for('reservations.update', reservation_id=r.reservation_id) }}">
+    <div class="grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:16px">
+      <div>
+        <label for="room_id">Room</label>
+        <select id="room_id" name="room_id">
+          {% for rm in rooms %}
+            <option value="{{ rm.room_id }}" {% if rm.room_id == form.room_id %}selected{% endif %}>
+              {{ rm.building_code }} {{ rm.room_number }} (fits {{ rm.capacity }})
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="number_of_people">People</label>
+        <input id="number_of_people" type="number" min="1" name="number_of_people" value="{{ form.number_of_people }}">
+      </div>
+      <div>
+        <label for="start_time">Start</label>
+        <input id="start_time" type="datetime-local" name="start_time" value="{{ form.start_time }}">
+      </div>
+      <div>
+        <label for="end_time">End</label>
+        <input id="end_time" type="datetime-local" name="end_time" value="{{ form.end_time }}">
+      </div>
     </div>
-    <div>
-      <label for="start_time">Start</label>
-      <input id="start_time" type="datetime-local" name="start_time" value="{{ form.start_time }}">
-    </div>
-    <div>
-      <label for="end_time">End</label>
-      <input id="end_time" type="datetime-local" name="end_time" value="{{ form.end_time }}">
-    </div>
-    <div>
-      <label for="number_of_people">People</label>
-      <input id="number_of_people" type="number" name="number_of_people" value="{{ form.number_of_people }}">
-    </div>
-    <div><button type="submit">Save changes</button></div>
+    <div class="form-actions"><button type="submit">Save changes</button></div>
   </form>
 </div>
 
-<div class="card">
-  <h2>Check in or cancel</h2>
-  <div class="row">
+<div class="grid-2" style="margin-bottom:18px">
+  <div class="card">
+    <h2>Check in</h2>
+    <p class="muted" style="margin-top:0">
+      {% if checkin.open %}Check-in is open until <strong>{{ checkin.closes.strftime('%H:%M') }}</strong>.
+      {% elif checkin.early %}Check-in opens at <strong>{{ checkin.opens.strftime('%a %H:%M') }}</strong>, for 15 minutes.
+      {% else %}Check-in closed at {{ checkin.closes.strftime('%H:%M') }}.{% endif %}
+    </p>
     <form method="post" action="{{ url_for('reservations.checkin', reservation_id=r.reservation_id) }}">
-      <button type="submit" class="secondary" {% if not checkin.open %}disabled{% endif %}>Check in</button>
-      <div class="muted" style="margin-top:6px">
-        {% if checkin.open %}Open until {{ checkin.closes.strftime('%H:%M') }}
-        {% elif checkin.early %}Opens at {{ checkin.opens.strftime('%Y-%m-%d %H:%M') }}
-        {% else %}Check-in closed at {{ checkin.closes.strftime('%H:%M') }}{% endif %}
-      </div>
+      <button type="submit" class="ok" {% if not checkin.open %}disabled{% endif %}>Check in now</button>
     </form>
-    <form method="post" action="{{ url_for('reservations.cancel', reservation_id=r.reservation_id) }}" class="row" style="flex:1"
+  </div>
+  <div class="card">
+    <h2>Cancel</h2>
+    <form method="post" action="{{ url_for('reservations.cancel', reservation_id=r.reservation_id) }}" class="row"
           onsubmit="return confirm('Cancel this reservation?');">
-      <div style="flex:1">
+      <div class="grow">
         <label for="reason">Reason (optional)</label>
         <input id="reason" name="reason" maxlength="50" placeholder="e.g. plans changed">
       </div>
-      <button type="submit">Cancel reservation</button>
+      <button type="submit" class="danger-outline">Cancel reservation</button>
     </form>
   </div>
 </div>
@@ -91,28 +92,45 @@
 </div>
 {% endif %}
 
-<div class="card">
-  <h2>Notifications</h2>
-  {% if notifications %}
-  <table>
-    <tr><th>Type</th><th>Message</th><th>When</th></tr>
-    {% for n in notifications %}
-    <tr><td>{{ n.notification_type | replace('_', ' ') }}</td><td>{{ n.message }}</td><td>{{ n.created_at.strftime('%Y-%m-%d %H:%M') }}</td></tr>
-    {% endfor %}
-  </table>
-  {% else %}
-  <p class="muted" style="margin:0">No notifications yet.</p>
-  {% endif %}
+<div class="grid-2">
+  <div class="card">
+    <h2>Status history</h2>
+    <ul class="timeline">
+      {% for h in history %}
+      <li>
+        <span class="status status-{{ h.status }}">{{ h.status | replace('_', ' ') }}</span>
+        <div class="when">{{ h.changed_at.strftime('%a, %b %d · %H:%M') }}</div>
+        {% if h.change_reason %}<div class="what">{{ h.change_reason }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </div>
+  <div class="card">
+    <h2>Notifications</h2>
+    {% if notifications %}
+    <ul class="timeline">
+      {% for n in notifications %}
+      <li>
+        <strong style="font-size:14px;text-transform:capitalize">{{ n.notification_type | replace('_', ' ') }}</strong>
+        <div class="when">{{ n.created_at.strftime('%a, %b %d · %H:%M') }}</div>
+        <div class="what">{{ n.message }}</div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty">No notifications yet.</p>
+    {% endif %}
+  </div>
 </div>
 
-<div class="card">
-  <h2>Status history</h2>
-  <table>
-    <tr><th>#</th><th>Status</th><th>When</th><th>Reason</th></tr>
-    {% for h in history %}
-    <tr><td>{{ h.event_no }}</td><td><span class="status status-{{ h.status }}">{{ h.status | replace('_', ' ') }}</span></td>
-        <td>{{ h.changed_at.strftime('%Y-%m-%d %H:%M') }}</td><td>{{ h.change_reason or '' }}</td></tr>
-    {% endfor %}
-  </table>
+{% if sql_log %}
+<div class="card" style="margin-top:18px">
+  <h2>Last action</h2>
+  <p class="muted" style="margin:0">Every change runs inside one transaction.</p>
+  <details class="sql">
+    <summary>Show SQL from the last action</summary>
+    <pre>{{ sql_log | join(';\n') }};</pre>
+  </details>
 </div>
+{% endif %}
 {% endblock %}

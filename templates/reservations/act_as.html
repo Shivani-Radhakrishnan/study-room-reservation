@@ -1,11 +1,11 @@
 {% extends "reservations/base.html" %}
 {% block title %}Choose student{% endblock %}
 {% block content %}
-<h1>Who are you?</h1>
-<div class="card">
-  <p>There is no login yet, so pick a student to act as. You can only change that student's reservations.</p>
-  <form method="post" class="row">
-    <div style="flex:1">
+<div style="max-width:460px;margin:40px auto 0">
+  <h1>Who are you?</h1>
+  <p class="subtitle">There's no login yet, so pick a student to act as. You can only change that student's reservations.</p>
+  <div class="card">
+    <form method="post">
       <label for="student_id">Student</label>
       <select id="student_id" name="student_id" required>
         {% for s in students %}
@@ -14,8 +14,8 @@
           </option>
         {% endfor %}
       </select>
-    </div>
-    <button type="submit">Continue</button>
-  </form>
+      <div class="form-actions"><button type="submit" style="width:100%">Continue</button></div>
+    </form>
+  </div>
 </div>
 {% endblock %}
