@@ -11,7 +11,7 @@ Students on campus waste time walking between buildings to find a free study roo
 | Ziyue Wang | [@ziywang50](https://github.com/ziywang50) | Database schema (`dbDDL.sql`), MySQL server on the VM, shared app structure, administrator pages for rooms and amenities |
 | Meixuan Li | | Sample data (`dbDML.sql`), room search, creating and viewing reservations |
 | Shivani Radhakrishnan | [@Shivani-Radhakrishnan](https://github.com/Shivani-Radhakrishnan) | App Engine deployment, trigger/procedure/function/view, `dbDROP.sql`, changing, cancelling and checking in to reservations, this repository |
-| Yuqing Lei | | Relational algebra, SQL queries (`dbSQL.sql`), query and report pages, final report and slides |
+| Yuqing Lei | [@qwe1001](https://github.com/qwe1001) | Relational algebra, SQL queries (`dbSQL.sql`), query and report pages, final report and slides |
 
 ## Architecture
 
