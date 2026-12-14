@@ -7,11 +7,13 @@
 -- ============================================================
 
 DROP PROCEDURE IF EXISTS cancel_reservation;
+DROP PROCEDURE IF EXISTS promote_waitlist;
 DROP FUNCTION  IF EXISTS room_is_available;
 DROP TRIGGER   IF EXISTS trg_reservation_initial_history;
 DROP VIEW      IF EXISTS reservation_details;
 
 -- Indexes are dropped together with their tables.
+DROP TABLE IF EXISTS WAITLIST;
 DROP TABLE IF EXISTS RESERVATION_STATUS_HISTORY;
 DROP TABLE IF EXISTS NOTIFICATION;
 DROP TABLE IF EXISTS CHECK_IN;

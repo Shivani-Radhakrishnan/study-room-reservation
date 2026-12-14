@@ -30,11 +30,12 @@ ACTIVE_STATUSES = ("booked", "checked_in")
 class ReservationError(Exception):
     """A rule was broken. The message is safe to show to the user."""
 
-    def __init__(self, message, status=400, suggestions=None, times=None):
+    def __init__(self, message, status=400, suggestions=None, times=None, can_wait=False):
         super().__init__(message)
         self.status = status
         self.suggestions = suggestions or []  # other rooms at the same time
         self.times = times or []              # other times the same day
+        self.can_wait = can_wait              # room fits, just taken: the waitlist is an option
 
 
 def campus_now():
@@ -185,7 +186,7 @@ def update_reservation(conn, student_id, reservation_id, room_id, start_time, en
            (room_id, *ACTIVE_STATUSES, end_time, start_time, reservation_id))
         if cur.fetchone():
             raise ReservationError(
-                "The room is already booked for part of that time.", 409,
+                "The room is already booked for part of that time.", 409, can_wait=True,
                 suggestions=free_rooms(cur, log, start_time, end_time, number_of_people, room_id),
                 times=other_times(cur, log, start_time, end_time, number_of_people, now))
 
@@ -208,6 +209,10 @@ def update_reservation(conn, student_id, reservation_id, room_id, start_time, en
            "VALUES (%s, %s, %s, 'reservation_update', %s)",
            (_new_id("N"), reservation_id, student_id,
             f"Reservation {reservation_id} now runs {start_time:%Y-%m-%d %H:%M} to {end_time:%H:%M}."))
+        if (room_id, start_time, end_time) != (res["room_id"], res["start_time"], res["end_time"]):
+            # The old slot is free now: whoever waited longest for it gets it.
+            _x(cur, log, "CALL promote_waitlist(%s, %s, %s)",
+               (res["room_id"], res["start_time"], res["end_time"]))
         _commit(conn, log)
     except Exception:
         _rollback(conn, log)
@@ -217,22 +222,115 @@ def update_reservation(conn, student_id, reservation_id, room_id, start_time, en
 
 
 def cancel_reservation(conn, student_id, reservation_id, reason="Cancelled by student", log=None):
-    """Cancel through the cancel_reservation procedure after checking ownership."""
+    """Cancel through the cancel_reservation procedure after checking ownership.
+
+    The procedure also hands the freed slot to the waitlist. Returns the names
+    of the students who got it, so the page can say so."""
     reason = reason[:50]
     cur = conn.cursor(dictionary=True)
     try:
         _begin(conn, log)
-        _load_owned(cur, log, reservation_id, student_id)
+        res = _load_owned(cur, log, reservation_id, student_id)
+        cur.execute(
+            "SELECT waitlist_id FROM WAITLIST WHERE room_id = %s AND status = 'waiting' "
+            "AND start_time < %s AND end_time > %s",
+            (res["room_id"], res["end_time"], res["start_time"]))
+        waiting = [w["waitlist_id"] for w in cur.fetchall()]
         _commit(conn, log)  # the procedure runs its own transaction
         cur.callproc("cancel_reservation", (reservation_id, reason))
         if log is not None:
             log.append(f"CALL cancel_reservation('{reservation_id}', '{reason}')")
+            log.append(f"-- inside it: CALL promote_waitlist('{res['room_id']}', "
+                       f"'{res['start_time']:%Y-%m-%d %H:%M}', '{res['end_time']:%Y-%m-%d %H:%M}')")
         conn.commit()
+        if not waiting:
+            return []
+        cur.execute(
+            "SELECT CONCAT(u.first_name, ' ', u.last_name) AS name FROM WAITLIST w "
+            "JOIN `USER` u ON u.user_id = w.student_id "
+            f"WHERE w.status = 'promoted' AND w.waitlist_id IN ({', '.join(['%s'] * len(waiting))}) "
+            "ORDER BY w.created_at", waiting)
+        promoted = [row["name"] for row in cur.fetchall()]
+        conn.commit()
+        return promoted
     except mysql.connector.Error as err:
         _rollback(conn, log)
         if err.errno == 1644:  # SIGNAL from the procedure, e.g. not booked
             raise ReservationError(err.msg, 409) from err
         raise
+    except Exception:
+        _rollback(conn, log)
+        raise
+    finally:
+        cur.close()
+
+
+def waitlist_position(cur, waitlist_id):
+    """1 = next in line for that room and time."""
+    cur.execute(
+        "SELECT COUNT(*) AS ahead FROM WAITLIST me JOIN WAITLIST o ON o.room_id = me.room_id "
+        "AND o.status = 'waiting' AND o.start_time < me.end_time AND o.end_time > me.start_time "
+        "AND (o.created_at < me.created_at OR (o.created_at = me.created_at AND o.waitlist_id < me.waitlist_id)) "
+        "WHERE me.waitlist_id = %s", (waitlist_id,))
+    return cur.fetchone()["ahead"] + 1
+
+
+def join_waitlist(conn, student_id, reservation_id, room_id, start_time, end_time,
+                  number_of_people, now=None, log=None):
+    """Wait for a room and time that is taken. If it frees up, the booking
+    reservation_id moves there automatically. Returns (waitlist_id, position)."""
+    now = now or campus_now()
+    if start_time >= end_time:
+        raise ReservationError("End time must be after start time.")
+    if start_time < now:
+        raise ReservationError("That time has already started.")
+    if number_of_people < 1:
+        raise ReservationError("Number of people must be at least 1.")
+    cur = conn.cursor(dictionary=True)
+    try:
+        _begin(conn, log)
+        res = _load_owned(cur, log, reservation_id, student_id)
+        if res["status"] != "booked":
+            raise ReservationError("Only a booked reservation can wait for another room.", 409)
+        _x(cur, log, "SELECT capacity FROM ROOM WHERE room_id = %s FOR UPDATE", (room_id,))
+        room = cur.fetchone()
+        if room is None:
+            raise ReservationError("That room does not exist.", 404)
+        if number_of_people > room["capacity"]:
+            raise ReservationError(f"That room fits {room['capacity']} people, so waiting for it won't help.")
+        _x(cur, log, "SELECT room_is_available(%s, %s, %s) AS free", (room_id, start_time, end_time))
+        if cur.fetchone()["free"]:
+            raise ReservationError("That room is free right now, so you can switch to it directly.", 409)
+        _x(cur, log,
+           "SELECT waitlist_id FROM WAITLIST WHERE student_id = %s AND room_id = %s AND status = 'waiting' "
+           "AND start_time = %s AND end_time = %s", (student_id, room_id, start_time, end_time))
+        if cur.fetchone():
+            raise ReservationError("You are already waiting for that room and time.", 409)
+        wid = _new_id("W")
+        _x(cur, log,
+           "INSERT INTO WAITLIST (waitlist_id, student_id, room_id, start_time, end_time, number_of_people, "
+           "status, replaces_reservation_id, created_at) VALUES (%s, %s, %s, %s, %s, %s, 'waiting', %s, %s)",
+           (wid, student_id, room_id, start_time, end_time, number_of_people, reservation_id, now))
+        position = waitlist_position(cur, wid)
+        _commit(conn, log)
+        return wid, position
+    except Exception:
+        _rollback(conn, log)
+        raise
+    finally:
+        cur.close()
+
+
+def leave_waitlist(conn, student_id, waitlist_id, log=None):
+    cur = conn.cursor(dictionary=True)
+    try:
+        _begin(conn, log)
+        _x(cur, log, "UPDATE WAITLIST SET status = 'cancelled' "
+                     "WHERE waitlist_id = %s AND student_id = %s AND status = 'waiting'",
+           (waitlist_id, student_id))
+        if cur.rowcount == 0:
+            raise ReservationError("That waitlist entry is not active.", 404)
+        _commit(conn, log)
     except Exception:
         _rollback(conn, log)
         raise
@@ -331,10 +429,27 @@ def _detail_context(conn, reservation_id, student_id):
     rooms = cur.fetchall()
     cur.close()
 
+    cur = conn.cursor(dictionary=True)
+    cur.execute(
+        "SELECT COUNT(*) AS n FROM WAITLIST WHERE room_id = %s AND status = 'waiting' "
+        "AND start_time < %s AND end_time > %s",
+        (res["room_id"], res["end_time"], res["start_time"]))
+    waiting_here = cur.fetchone()["n"]
+    cur.execute(
+        "SELECT w.waitlist_id, w.start_time, w.end_time, w.number_of_people, b.building_code, rm.room_number "
+        "FROM WAITLIST w JOIN ROOM rm ON rm.room_id = w.room_id JOIN BUILDING b ON b.building_id = rm.building_id "
+        "WHERE w.replaces_reservation_id = %s AND w.status = 'waiting' ORDER BY w.start_time",
+        (reservation_id,))
+    my_waits = cur.fetchall()
+    for w in my_waits:
+        w["position"] = waitlist_position(cur, w["waitlist_id"])
+    cur.close()
+
     opens, closes = check_in_window(res["start_time"], res["end_time"])
     now = campus_now()
     return dict(
         r=res, history=history, notifications=notifications, rooms=rooms,
+        waiting_here=waiting_here, my_waits=my_waits,
         checkin=dict(opens=opens, closes=closes, open=opens <= now < closes,
                      early=now < opens),
         # Values shown in the change form; replaced by what was typed after an error.
@@ -399,9 +514,19 @@ def mine():
             "WHERE r.student_id = %s ORDER BY r.start_time DESC",
             (student_id,))
         rows = cur.fetchall()
+        cur.execute(
+            "SELECT w.waitlist_id, w.status, w.start_time, w.end_time, w.number_of_people, "
+            "       w.promoted_reservation_id, b.building_code, rm.room_number "
+            "FROM WAITLIST w JOIN ROOM rm ON rm.room_id = w.room_id "
+            "JOIN BUILDING b ON b.building_id = rm.building_id "
+            "WHERE w.student_id = %s AND w.status IN ('waiting', 'promoted') ORDER BY w.start_time DESC",
+            (student_id,))
+        waits = cur.fetchall()
+        for w in waits:
+            w["position"] = waitlist_position(cur, w["waitlist_id"]) if w["status"] == "waiting" else None
     finally:
         conn.close()
-    return render_template("reservations/mine.html", reservations=rows)
+    return render_template("reservations/mine.html", reservations=rows, waits=waits)
 
 
 @bp.route("/<reservation_id>")
@@ -438,7 +563,7 @@ def update(reservation_id):
             ctx = _detail_context(conn, reservation_id, student_id)
             ctx["form"] = typed
             return render_template("reservations/detail.html", error=str(err),
-                                   suggestions=err.suggestions, times=err.times,
+                                   suggestions=err.suggestions, times=err.times, can_wait=err.can_wait,
                                    sql_log=_compact_log(log), **ctx), err.status
         except mysql.connector.Error:
             current_app.logger.exception("Database error updating %s", reservation_id)
@@ -456,8 +581,58 @@ def update(reservation_id):
 def cancel(reservation_id):
     student_id = _current_student()
     reason = request.form.get("reason", "").strip() or "Cancelled by student"
-    return _run(lambda c, log: cancel_reservation(c, student_id, reservation_id, reason, log=log),
-                reservation_id, "Reservation cancelled.")
+    promoted = []
+
+    def do_cancel(c, log):
+        promoted.extend(cancel_reservation(c, student_id, reservation_id, reason, log=log))
+
+    response = _run(do_cancel, reservation_id, "Reservation cancelled.")
+    if promoted:
+        flash(f"{' and '.join(promoted)} {'was' if len(promoted) == 1 else 'were'} waiting for this room "
+              "and got it automatically.", "ok")
+    return response
+
+
+@bp.route("/<reservation_id>/waitlist", methods=["POST"])
+def join(reservation_id):
+    student_id = _current_student()
+    log = []
+    conn = get_connection()
+    try:
+        start = _parse_dt(request.form.get("start_time"), "start time")
+        end = _parse_dt(request.form.get("end_time"), "end time")
+        people = int(request.form.get("number_of_people", "0"))
+        room_id = request.form.get("room_id", "")
+        _, position = join_waitlist(conn, student_id, reservation_id, room_id, start, end, people, log=log)
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT b.building_code, rm.room_number FROM ROOM rm "
+                    "JOIN BUILDING b ON b.building_id = rm.building_id WHERE rm.room_id = %s", (room_id,))
+        rm = cur.fetchone()
+        flash(f"You're #{position} in line for {rm['building_code']} {rm['room_number']}. "
+              "If it frees up, your booking moves there automatically.", "ok")
+    except (ReservationError, ValueError) as err:
+        flash(str(err) if isinstance(err, ReservationError) else "Please check the numbers.", "error")
+    except mysql.connector.Error:
+        current_app.logger.exception("Waitlist join failed for %s", reservation_id)
+        flash("Something went wrong with the database. Please try again.", "error")
+    finally:
+        conn.close()
+    session["sql_log"] = _compact_log(log)
+    return redirect(url_for("reservations.detail", reservation_id=reservation_id))
+
+
+@bp.route("/waitlist/<waitlist_id>/leave", methods=["POST"])
+def leave(waitlist_id):
+    student_id = _current_student()
+    conn = get_connection()
+    try:
+        leave_waitlist(conn, student_id, waitlist_id)
+        flash("You left the waitlist.", "ok")
+    except ReservationError as err:
+        flash(str(err), "error")
+    finally:
+        conn.close()
+    return redirect(request.form.get("back") or url_for("reservations.mine"))
 
 
 @bp.route("/<reservation_id>/check-in", methods=["POST"])
