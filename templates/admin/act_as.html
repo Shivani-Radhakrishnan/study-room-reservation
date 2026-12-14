@@ -1,0 +1,21 @@
+{% extends "reservations/base.html" %}
+{% block title %}Choose administrator{% endblock %}
+{% block content %}
+<div style="max-width:460px;margin:40px auto 0">
+  <h1>Administrator</h1>
+  <p class="subtitle">There's no login yet, so pick an administrator to act as.</p>
+  <div class="card">
+    <form method="post">
+      <label for="admin_id">Administrator</label>
+      <select id="admin_id" name="admin_id" required>
+        {% for a in admins %}
+          <option value="{{ a.user_id }}" {% if a.user_id == session.admin_id %}selected{% endif %}>
+            {{ a.name }} ({{ a.employee_number }})
+          </option>
+        {% endfor %}
+      </select>
+      <div class="form-actions"><button type="submit" style="width:100%">Continue</button></div>
+    </form>
+  </div>
+</div>
+{% endblock %}

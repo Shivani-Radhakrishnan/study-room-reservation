@@ -1,0 +1,25 @@
+{% extends "reservations/base.html" %}
+{% block title %}Rooms{% endblock %}
+{% block content %}
+<h1>Rooms</h1>
+<p class="subtitle">All study rooms. Administrators can add, change and delete rooms.</p>
+<div class="card" style="padding-top:18px">
+  {% if rooms %}
+  <table>
+    <thead><tr><th>ID</th><th>Building</th><th>Room</th><th>Capacity</th></tr></thead>
+    <tbody>
+    {% for room in rooms %}
+    <tr>
+      <td><strong>{{ room.room_id }}</strong></td>
+      <td>{{ room.building_code }}</td>
+      <td>{{ room.room_number }}</td>
+      <td>{{ room.capacity }}</td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No rooms yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
