@@ -6,17 +6,17 @@ route that runs SELECT 1 against the MySQL server on the Compute Engine VM.
 from flask import Flask, jsonify, render_template
 
 from db import DB_NAME, get_connection, read_secret
-from race import bp as race_bp
 from reports import bp as reports_bp
 from reservations import bp as reservations_bp
+from race import bp as race_bp
 
 app = Flask(__name__)
 # Signs the session cookie (who is acting) and flash messages.
 # On App Engine it comes from Secret Manager; locally a dev key is fine.
 app.secret_key = read_secret("FLASK_SECRET_KEY_SECRET", "FLASK_SECRET_KEY", "dev-only-change-me")
 app.register_blueprint(reservations_bp)
-app.register_blueprint(reports_bp)
 app.register_blueprint(race_bp)
+app.register_blueprint(reports_bp)
 
 
 @app.route("/")
