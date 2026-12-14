@@ -30,10 +30,11 @@ ACTIVE_STATUSES = ("booked", "checked_in")
 class ReservationError(Exception):
     """A rule was broken. The message is safe to show to the user."""
 
-    def __init__(self, message, status=400, suggestions=None):
+    def __init__(self, message, status=400, suggestions=None, times=None):
         super().__init__(message)
         self.status = status
-        self.suggestions = suggestions or []
+        self.suggestions = suggestions or []  # other rooms at the same time
+        self.times = times or []              # other times the same day
 
 
 def campus_now():
@@ -106,6 +107,37 @@ def free_rooms(cur, log, start_time, end_time, number_of_people, exclude_room_id
     return cur.fetchall()
 
 
+def other_times(cur, log, start_time, end_time, number_of_people, now, limit=3,
+                first_hour=8, last_hour=22, step=timedelta(minutes=30)):
+    """Same day, same length: the slots nearest the requested start where some
+    room big enough is free. Each slot comes with the smallest room that fits."""
+    length = end_time - start_time
+    day = start_time.replace(hour=first_hour, minute=0, second=0, microsecond=0)
+    close = start_time.replace(hour=last_hour, minute=0, second=0, microsecond=0)
+    candidates = []
+    t = day
+    while t + length <= close:
+        if t != start_time and t >= now:
+            candidates.append(t)
+        t += step
+    candidates.sort(key=lambda c: (abs(c - start_time), c))
+
+    found = []
+    for t in candidates:
+        _x(cur, log,
+           "SELECT rm.room_id, b.building_code, rm.room_number, rm.capacity "
+           "FROM ROOM rm JOIN BUILDING b ON b.building_id = rm.building_id "
+           "WHERE rm.capacity >= %s AND room_is_available(rm.room_id, %s, %s) "
+           "ORDER BY rm.capacity, b.building_code, rm.room_number LIMIT 1",
+           (number_of_people, t, t + length))
+        room = cur.fetchone()
+        if room:
+            found.append(dict(room, start_time=t, end_time=t + length))
+            if len(found) == limit:
+                break
+    return sorted(found, key=lambda f: f["start_time"])
+
+
 def update_reservation(conn, student_id, reservation_id, room_id, start_time, end_time,
                        number_of_people, now=None, log=None):
     """Change the room, time or group size of a booked reservation.
@@ -143,7 +175,8 @@ def update_reservation(conn, student_id, reservation_id, room_id, start_time, en
         if number_of_people > capacity:
             raise ReservationError(
                 f"This room fits {capacity} people, but you asked for {number_of_people}.",
-                suggestions=free_rooms(cur, log, start_time, end_time, number_of_people, room_id))
+                suggestions=free_rooms(cur, log, start_time, end_time, number_of_people, room_id),
+                times=other_times(cur, log, start_time, end_time, number_of_people, now))
 
         _x(cur, log,
            "SELECT reservation_id FROM RESERVATION "
@@ -153,7 +186,8 @@ def update_reservation(conn, student_id, reservation_id, room_id, start_time, en
         if cur.fetchone():
             raise ReservationError(
                 "The room is already booked for part of that time.", 409,
-                suggestions=free_rooms(cur, log, start_time, end_time, number_of_people, room_id))
+                suggestions=free_rooms(cur, log, start_time, end_time, number_of_people, room_id),
+                times=other_times(cur, log, start_time, end_time, number_of_people, now))
 
         _x(cur, log,
            "SELECT reason FROM ROOM_CLOSURE WHERE room_id = %s AND start_time < %s AND end_time > %s LIMIT 1",
@@ -162,7 +196,8 @@ def update_reservation(conn, student_id, reservation_id, room_id, start_time, en
         if closure:
             raise ReservationError(
                 f"The room is closed for part of that time ({closure['reason']}).", 409,
-                suggestions=free_rooms(cur, log, start_time, end_time, number_of_people, room_id))
+                suggestions=free_rooms(cur, log, start_time, end_time, number_of_people, room_id),
+                times=other_times(cur, log, start_time, end_time, number_of_people, now))
 
         _x(cur, log,
            "UPDATE RESERVATION SET room_id = %s, start_time = %s, end_time = %s, number_of_people = %s "
@@ -403,7 +438,8 @@ def update(reservation_id):
             ctx = _detail_context(conn, reservation_id, student_id)
             ctx["form"] = typed
             return render_template("reservations/detail.html", error=str(err),
-                                   suggestions=err.suggestions, sql_log=_compact_log(log), **ctx), err.status
+                                   suggestions=err.suggestions, times=err.times,
+                                   sql_log=_compact_log(log), **ctx), err.status
         except mysql.connector.Error:
             current_app.logger.exception("Database error updating %s", reservation_id)
             flash("Something went wrong with the database. Please try again.", "error")
