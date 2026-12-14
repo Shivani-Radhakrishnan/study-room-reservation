@@ -143,4 +143,16 @@ INSERT INTO RESERVATION_STATUS_HISTORY (reservation_id, event_no, status, change
     ('R010', 2, 'cancelled', '2026-12-14 10:00:00', 'Cancelled by owner'),
     ('R011', 2, 'no_show', '2026-12-14 15:00:00', 'No check-in recorded');
 
+-- Waitlist: who is waiting for a room and time that is taken.
+-- W01/W02 wait for R009's slot (ART 103, Dec 16 10:00). Cancel R009 and Leo (W01) gets it.
+INSERT INTO WAITLIST (waitlist_id, student_id, room_id, start_time, end_time, number_of_people, status, replaces_reservation_id, promoted_reservation_id, created_at) VALUES
+    ('W01', 'S02', 'RM03', '2026-12-16 10:00:00', '2026-12-16 11:00:00', 7, 'waiting',   NULL, NULL,   '2026-12-14 11:00:00'),
+    ('W02', 'S05', 'RM03', '2026-12-16 10:00:00', '2026-12-16 11:00:00', 5, 'waiting',   NULL, NULL,   '2026-12-14 12:00:00'),
+    ('W03', 'S04', 'RM01', '2026-12-15 13:00:00', '2026-12-15 14:00:00', 3, 'waiting',   NULL, NULL,   '2026-12-14 09:30:00'),
+    ('W04', 'S06', 'RM01', '2026-12-15 09:00:00', '2026-12-15 10:00:00', 2, 'expired',   NULL, NULL,   '2026-12-13 10:00:00'),
+    ('W05', 'S03', 'RM02', '2026-12-10 10:00:00', '2026-12-10 11:00:00', 4, 'expired',   NULL, NULL,   '2026-12-09 08:00:00'),
+    ('W06', 'S07', 'RM04', '2026-12-12 14:00:00', '2026-12-12 15:00:00', 2, 'expired',   NULL, NULL,   '2026-12-11 08:00:00'),
+    ('W07', 'S07', 'RM05', '2026-12-13 11:00:00', '2026-12-13 12:00:00', 1, 'cancelled', NULL, NULL,   '2026-12-12 08:00:00'),
+    ('W08', 'S03', 'RM03', '2026-12-11 13:00:00', '2026-12-11 14:00:00', 5, 'promoted',  NULL, 'R003', '2026-12-08 09:00:00');
+
 COMMIT;
