@@ -1,0 +1,58 @@
+{% extends "reservations/base.html" %}
+{% block title %}Race test{% endblock %}
+{% block content %}
+<style>
+  .race-buttons { display: flex; gap: 12px; flex-wrap: wrap; }
+  .race-buttons form { flex: 1; min-width: 220px; }
+  .race-buttons button { width: 100%; height: 52px; font-size: 16px; }
+  .big { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr)); gap: 14px; margin-bottom: 18px; }
+  .big .stat .v { font-size: 34px; line-height: 1.1; }
+  .big .good .v { color: var(--ok); } .big .bad .v { color: var(--bad); }
+  .verdict { font-size: 18px; font-weight: 600; }
+  .attempts { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+  .attempt { border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px; background: #fff; }
+  .attempt.saved { border-color: var(--ok-line); background: var(--ok-bg); }
+  .attempt.refused { background: #fafafa; }
+  .attempt b { display: block; font-size: 14px; }
+</style>
+
+<h1>Race test</h1>
+<p class="subtitle">{{ parallel }} students try to book the same room for the same hour at the same instant. Each run uses an empty slot and deletes its own rows afterwards.</p>
+
+{% if busy %}<div class="flash error">Another run is in progress. Try again in a second.</div>{% endif %}
+{% if failed %}<div class="flash error">The database could not be reached. Nothing was changed.</div>{% endif %}
+
+<div class="card">
+  <div class="race-buttons">
+    <form method="post"><input type="hidden" name="mode" value="locked">
+      <button type="submit" class="ok">Run with our lock</button></form>
+    <form method="post"><input type="hidden" name="mode" value="unlocked">
+      <button type="submit" class="danger-outline">Run without a lock</button></form>
+  </div>
+</div>
+
+{% if result %}
+<div class="card">
+  <h2>{{ 'With our lock' if result.locked else 'Without a lock' }} · {{ result.room.building_code }} {{ result.room.room_number }} · {{ result.slot[0] }}–{{ result.slot[1] }}</h2>
+  <div class="big">
+    <div class="stat {{ 'good' if result.saved == 1 else 'bad' }}"><div class="k">Saved</div><div class="v">{{ result.saved }}</div></div>
+    <div class="stat"><div class="k">Refused</div><div class="v">{{ result.refused }}</div></div>
+    <div class="stat {{ 'good' if result.in_table == 1 else 'bad' }}"><div class="k">Bookings for that hour</div><div class="v">{{ result.in_table }}</div></div>
+    <div class="stat"><div class="k">Time</div><div class="v">{{ result.total_ms }}<span style="font-size:16px"> ms</span></div></div>
+  </div>
+  <p class="verdict">
+    {% if result.in_table == 1 %}✓ One booking. Everyone else waited for the lock, saw the room was taken, and was refused.
+    {% else %}✗ {{ result.in_table }} bookings for one room and one hour. Everyone checked before anyone saved.{% endif %}
+  </p>
+  <div class="attempts">
+    {% for a in result.attempts %}
+    <div class="attempt {{ a.outcome }}"><b>#{{ a.n }} · {{ a.student }}</b>{{ a.outcome }} · {{ a.ms }} ms</div>
+    {% endfor %}
+  </div>
+  <details class="sql">
+    <summary>Show the cleanup SQL (a real DELETE)</summary>
+    <pre>{{ result.cleanup_sql | join('\n') }}</pre>
+  </details>
+</div>
+{% endif %}
+{% endblock %}
