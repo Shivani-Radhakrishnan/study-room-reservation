@@ -7,6 +7,7 @@ from flask import Flask, jsonify, render_template
 
 from db import DB_NAME, get_connection, read_secret
 from reports import bp as reports_bp
+from admin import bp as admin_bp
 from reservations import bp as reservations_bp
 
 app = Flask(__name__)
@@ -15,6 +16,7 @@ app = Flask(__name__)
 app.secret_key = read_secret("FLASK_SECRET_KEY_SECRET", "FLASK_SECRET_KEY", "dev-only-change-me")
 app.register_blueprint(reservations_bp)
 app.register_blueprint(reports_bp)
+app.register_blueprint(admin_bp)
 
 
 @app.route("/")
