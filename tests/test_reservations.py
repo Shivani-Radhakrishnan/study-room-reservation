@@ -241,7 +241,7 @@ def test_page_keeps_typed_values_after_error(client):
     assert r.status_code == 400
     assert "fits 4 people" in body
     assert 'value="5"' in body and 'value="2030-01-01T10:00"' in body
-    assert "These rooms are free" in body and "SNL 102" in body
+    assert "Same time, another room" in body and "SNL 102" in body and "Use this" in body
     assert "Show SQL" in body and "ROLLBACK" in body
 
 
@@ -256,3 +256,48 @@ def test_page_shows_notifications_and_hides_forms_after_cancel(client):
 
 def test_page_other_student_gets_403(client):
     assert client.get("/reservations/R2").status_code == 403
+
+
+# --- other times the same day -------------------------------------------------
+
+def test_group_too_big_for_any_free_room_now_offers_other_times(conn):
+    # 7 people at 13:00: only RM2 (fits 8) is big enough, and R2 has it 13:00-15:00.
+    with pytest.raises(ReservationError, match="fits 4") as exc:
+        _update(conn, start_time=datetime(2026, 12, 1, 13, 0), end_time=datetime(2026, 12, 1, 14, 0),
+                number_of_people=7)
+    assert exc.value.suggestions == []
+    times = [(t["room_id"], t["start_time"].strftime("%H:%M"), t["end_time"].strftime("%H:%M")) for t in exc.value.times]
+    assert times == [("RM2", "11:00", "12:00"), ("RM2", "11:30", "12:30"), ("RM2", "12:00", "13:00")]
+
+
+def test_nothing_fits_at_all_offers_nothing(conn):
+    with pytest.raises(ReservationError) as exc:
+        _update(conn, number_of_people=9)  # the biggest room fits 8
+    assert exc.value.suggestions == [] and exc.value.times == []
+
+
+def test_page_use_this_switches_in_one_click(client, conn):
+    import re
+    # Block RM2 for the requested hour so "Another time" has to be used.
+    cur = conn.cursor()
+    cur.execute("INSERT INTO RESERVATION (reservation_id, student_id, room_id, number_of_people, start_time, end_time, status) "
+                "VALUES ('R9','U2','RM2',5,'2030-01-01 13:00','2030-01-01 15:00','booked')")
+    conn.commit(); cur.close()
+    r = client.post("/reservations/R1/update", data={
+        "room_id": "RM1", "start_time": "2030-01-01T13:00", "end_time": "2030-01-01T14:00", "number_of_people": "7"})
+    body = r.get_data(as_text=True)
+    assert r.status_code == 400 and "Another time" in body and "Use this" in body
+    # Press the first "another time" suggestion: it posts exactly what the page shows.
+    form = re.search(r'<div class="option-title">Another time.*?<form[^>]*>(.*?)</form>', body, re.S).group(1)
+    values = dict(re.findall(r'name="(\w+)" value="([^"]*)"', form))
+    r2 = client.post("/reservations/R1/update", data=values, follow_redirects=True)
+    assert "Reservation updated." in r2.get_data(as_text=True)
+    row = _one(conn, "SELECT room_id, number_of_people, start_time FROM RESERVATION WHERE reservation_id='R1'")
+    assert (row["room_id"], row["number_of_people"]) == ("RM2", 7)
+    assert row["start_time"].strftime("%Y-%m-%dT%H:%M") == values["start_time"]
+
+
+def test_page_says_when_nothing_fits(client):
+    r = client.post("/reservations/R1/update", data={
+        "room_id": "RM1", "start_time": "2030-01-01T10:00", "end_time": "2030-01-01T11:00", "number_of_people": "9"})
+    assert "No room fits 9 people that day" in r.get_data(as_text=True)

@@ -9,14 +9,48 @@
 <div class="flash error">
   <div>
     {{ error }}
-    {% if suggestions %}
-      <div class="hint">These rooms are free at that time:</div>
-      <ul>
-        {% for s in suggestions %}<li>{{ s.building_code }} {{ s.room_number }} (fits {{ s.capacity }})</li>{% endfor %}
-      </ul>
+    {% if not suggestions and not times %}
+      <div class="hint">No room fits {{ form.number_of_people }} people that day. Try a smaller group or another day.</div>
     {% endif %}
   </div>
 </div>
+{% if suggestions or times %}
+<div class="card options">
+  <h2>Here's what you can do instead</h2>
+  {% if suggestions %}
+  <div class="option-group">
+    <div class="option-title">Same time, another room</div>
+    {% for s in suggestions %}
+    <form method="post" action="{{ url_for('reservations.update', reservation_id=r.reservation_id) }}" class="option">
+      <div><strong>{{ s.building_code }} {{ s.room_number }}</strong>
+        <span class="muted">fits {{ s.capacity }} · {{ form.start_time[11:16] }} – {{ form.end_time[11:16] }}</span></div>
+      <input type="hidden" name="room_id" value="{{ s.room_id }}">
+      <input type="hidden" name="start_time" value="{{ form.start_time }}">
+      <input type="hidden" name="end_time" value="{{ form.end_time }}">
+      <input type="hidden" name="number_of_people" value="{{ form.number_of_people }}">
+      <button type="submit" class="secondary">Use this</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if times %}
+  <div class="option-group">
+    <div class="option-title">Another time {{ times[0].start_time.strftime('%a, %b %d') }}</div>
+    {% for t in times %}
+    <form method="post" action="{{ url_for('reservations.update', reservation_id=r.reservation_id) }}" class="option">
+      <div><strong>{{ t.start_time.strftime('%H:%M') }} – {{ t.end_time.strftime('%H:%M') }}</strong>
+        <span class="muted">{{ t.building_code }} {{ t.room_number }} · fits {{ t.capacity }}</span></div>
+      <input type="hidden" name="room_id" value="{{ t.room_id }}">
+      <input type="hidden" name="start_time" value="{{ t.start_time.strftime('%Y-%m-%dT%H:%M') }}">
+      <input type="hidden" name="end_time" value="{{ t.end_time.strftime('%Y-%m-%dT%H:%M') }}">
+      <input type="hidden" name="number_of_people" value="{{ form.number_of_people }}">
+      <button type="submit" class="secondary">Use this</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endif %}
 {% endif %}
 
 <h1>Reservation {{ r.reservation_id }} <span class="status status-{{ r.status }}">{{ r.status | replace('_', ' ') }}</span></h1>
