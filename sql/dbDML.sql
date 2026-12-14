@@ -1,7 +1,7 @@
 -- CS 5200 | Phase 5 | Group 2 | Meixuan Li
 -- Load once into a fresh schema after dbDDL.sql. Fictional accounts.
 -- Campus time (America/Los_Angeles), December 15, 2026.
--- S01 check-in: R012 [09:40,09:55), backup R013 [09:55,10:10).
+-- S01 check-in: R012 [10:10,10:25), backup R013 [10:15,10:30).
 -- Keep R008 and R009 for update and cancellation. RM07 has no reservations.
 -- At 09:45 RM01 is occupied and RM02 is closed.
 
@@ -91,8 +91,8 @@ INSERT INTO RESERVATION (reservation_id, student_id, room_id, number_of_people, 
     ('R008', 'S01', 'RM01', 4, '2026-12-15 13:00:00', '2026-12-15 14:00:00', 'booked', '2026-12-13 13:00:00'),
     ('R009', 'S01', 'RM03', 6, '2026-12-16 10:00:00', '2026-12-16 11:00:00', 'booked', '2026-12-14 10:00:00'),
     ('R010', 'S02', 'RM02', 2, '2026-12-15 10:00:00', '2026-12-15 11:00:00', 'cancelled', '2026-12-13 10:00:00'),
-    ('R012', 'S01', 'RM04', 2, '2026-12-15 09:40:00', '2026-12-15 09:55:00', 'booked', '2026-12-13 09:40:00'),
-    ('R013', 'S01', 'RM05', 2, '2026-12-15 09:55:00', '2026-12-15 10:25:00', 'booked', '2026-12-13 09:55:00'),
+    ('R012', 'S01', 'RM04', 2, '2026-12-15 10:10:00', '2026-12-15 10:40:00', 'booked', '2026-12-13 09:40:00'),
+    ('R013', 'S01', 'RM05', 2, '2026-12-15 10:15:00', '2026-12-15 10:45:00', 'booked', '2026-12-13 09:55:00'),
     ('R011', 'S03', 'RM04', 1, '2026-12-14 14:00:00', '2026-12-14 15:00:00', 'no_show', '2026-12-12 14:00:00');
 
 INSERT INTO CHECK_IN (checkin_id, reservation_id, checked_in_at) VALUES
