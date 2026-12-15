@@ -1,0 +1,32 @@
+{% extends "reservations/base.html" %}
+{% block title %}{{ 'Edit room' if room_id else 'New room' }}{% endblock %}
+{% block content %}
+<div style="max-width:520px">
+  <h1>{{ 'Edit room' if room_id else 'New room' }}</h1>
+  {% if room_id %}<p class="subtitle">Room ID {{ room_id }}</p>{% endif %}
+  <div class="card">
+    <form method="post">
+      <label for="building_id">Building</label>
+      <select id="building_id" name="building_id" required>
+        <option value="">Choose a building</option>
+        {% for b in buildings %}
+          <option value="{{ b.building_id }}" {% if b.building_id == form.building_id %}selected{% endif %}>
+            {{ b.building_code }} - {{ b.building_name }}
+          </option>
+        {% endfor %}
+      </select>
+
+      <label for="room_number" style="margin-top:14px">Room number</label>
+      <input id="room_number" name="room_number" maxlength="50" required value="{{ form.room_number }}">
+
+      <label for="capacity" style="margin-top:14px">Capacity (seats)</label>
+      <input id="capacity" name="capacity" type="number" min="1" required value="{{ form.capacity }}">
+
+      <div class="form-actions">
+        <a href="{{ url_for('admin.rooms') }}" style="align-self:center">Cancel</a>
+        <button type="submit">{{ 'Save changes' if room_id else 'Create room' }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}
