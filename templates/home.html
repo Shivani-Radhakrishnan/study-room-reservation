@@ -1,4 +1,3 @@
-
 {% extends "reservations/base.html" %}
 {% block title %}Home{% endblock %}
 {% block content %}
@@ -17,8 +16,8 @@
   </a>
   <a class="card" href="{{ url_for('admin.rooms') }}" style="text-decoration:none;color:inherit">
     <h2>Administrators</h2>
-    <p><strong>Manage rooms</strong></p>
-    <p class="muted">Create, edit and delete rooms.</p>
+    <p><strong>Manage rooms and amenities</strong></p>
+    <p class="muted">Create, edit and delete rooms and amenities.</p>
   </a>
   <a class="card" href="{{ url_for('reports.index') }}" style="text-decoration:none;color:inherit">
     <h2>Reports</h2>
@@ -37,4 +36,3 @@
   </a>
 </div>
 {% endblock %}
-'@ | Set-Content -Encoding ascii templates\home.html

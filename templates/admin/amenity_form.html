@@ -1,0 +1,22 @@
+{% extends "reservations/base.html" %}
+{% block title %}{{ 'Edit amenity' if amenity_id else 'New amenity' }}{% endblock %}
+{% block content %}
+<div style="max-width:520px">
+  <h1>{{ 'Edit amenity' if amenity_id else 'New amenity' }}</h1>
+  {% if amenity_id %}<p class="subtitle">Amenity ID {{ amenity_id }}</p>{% endif %}
+  <div class="card">
+    <form method="post">
+      <label for="amenity_name">Name</label>
+      <input id="amenity_name" name="amenity_name" maxlength="50" required value="{{ form.amenity_name }}">
+
+      <label for="description" style="margin-top:14px">Description (optional)</label>
+      <input id="description" name="description" maxlength="50" value="{{ form.description or '' }}">
+
+      <div class="form-actions">
+        <a href="{{ url_for('admin.amenities') }}" style="align-self:center">Cancel</a>
+        <button type="submit">{{ 'Save changes' if amenity_id else 'Create amenity' }}</button>
+      </div>
+    </form>
+  </div>
+</div>
+{% endblock %}

@@ -213,3 +213,145 @@ def room_delete(room_id):
     else:
         flash("Room deleted, together with its amenities list.", "ok")
     return redirect(url_for("admin.rooms"))
+
+
+# ---------- Amenities ----------
+
+def _read_amenity_form():
+    """Read and check the amenity form. Returns: (values, errors)."""
+    form = {
+        "amenity_name": request.form.get("amenity_name", "").strip(),
+        "description": request.form.get("description", "").strip(),
+    }
+    errors = []
+    if not form["amenity_name"]:
+        errors.append("Name is required.")
+    elif len(form["amenity_name"]) > 50:
+        errors.append("Name can be at most 50 characters.")
+    if len(form["description"]) > 50:
+        errors.append("Description can be at most 50 characters.")
+    return form, errors
+
+
+def _amenity_error_message(err):
+    """Turn a MySQL error from saving an amenity into a sentence for the user."""
+    if err.errno == errorcode.ER_DUP_ENTRY:       # amenity_name is UNIQUE
+        return "An amenity with that name already exists."
+    if err.errno == errorcode.ER_DATA_TOO_LONG:   # VARCHAR(50)
+        return "Name and description can be at most 50 characters."
+    return "Something went wrong with the database. Please try again."
+
+
+@bp.route("/amenities", methods=["GET"])
+def amenities():
+    _current_admin()
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        # LEFT JOIN so an amenity that no room has yet still shows, with 0.
+        cur.execute(
+            "SELECT a.amenity_id, a.amenity_name, a.description, "
+            "       COUNT(ra.room_id) AS room_count "
+            "FROM AMENITY a LEFT JOIN ROOM_AMENITY ra ON ra.amenity_id = a.amenity_id "
+            "GROUP BY a.amenity_id, a.amenity_name, a.description "
+            "ORDER BY a.amenity_name")
+        rows = cur.fetchall()
+        return render_template("admin/amenities.html", amenities=rows)
+    finally:
+        conn.close()
+
+
+@bp.route("/amenities/new", methods=["GET", "POST"])
+def amenity_new():
+    _current_admin()
+    form = {"amenity_name": "", "description": ""}
+    if request.method == "POST":
+        form, errors = _read_amenity_form()
+        if not errors:
+            conn = get_connection()
+            try:
+                cur = conn.cursor()
+                cur.execute(
+                    "INSERT INTO AMENITY (amenity_id, amenity_name, description) "
+                    "VALUES (%s, %s, %s)",
+                    (_new_id("AM"), form["amenity_name"], form["description"] or None))
+                conn.commit()
+                flash(f"Amenity {form['amenity_name']} created.", "ok")
+                return redirect(url_for("admin.amenities"))
+            except mysql.connector.Error as err:
+                conn.rollback()
+                errors.append(_amenity_error_message(err))
+            finally:
+                conn.close()
+        for message in errors:
+            flash(message, "error")
+    return render_template("admin/amenity_form.html", form=form, amenity_id=None)
+
+
+@bp.route("/amenities/<amenity_id>/edit", methods=["GET", "POST"])
+def amenity_edit(amenity_id):
+    _current_admin()
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        cur.execute("SELECT amenity_name, description FROM AMENITY WHERE amenity_id = %s",
+                    (amenity_id,))
+        form = cur.fetchone()
+        if form is None:
+            abort(404)
+
+        if request.method == "POST":
+            form, errors = _read_amenity_form()
+            if not errors:
+                try:
+                    cur.execute(
+                        "UPDATE AMENITY SET amenity_name = %s, description = %s "
+                        "WHERE amenity_id = %s",
+                        (form["amenity_name"], form["description"] or None, amenity_id))
+                    conn.commit()
+                    flash(f"Amenity {form['amenity_name']} updated.", "ok")
+                    return redirect(url_for("admin.amenities"))
+                except mysql.connector.Error as err:
+                    conn.rollback()
+                    errors.append(_amenity_error_message(err))
+            for message in errors:
+                flash(message, "error")
+
+        return render_template("admin/amenity_form.html", form=form, amenity_id=amenity_id)
+    finally:
+        conn.close()
+
+
+@bp.route("/amenities/<amenity_id>/delete", methods=["POST"])
+def amenity_delete(amenity_id):
+    _current_admin()
+    conn = get_connection()
+    try:
+        cur = conn.cursor(dictionary=True)
+        try:
+            # Count the rooms first so the message can say what the cascade removed.
+            cur.execute(
+                "SELECT a.amenity_name, COUNT(ra.room_id) AS room_count "
+                "FROM AMENITY a LEFT JOIN ROOM_AMENITY ra ON ra.amenity_id = a.amenity_id "
+                "WHERE a.amenity_id = %s GROUP BY a.amenity_name",
+                (amenity_id,))
+            found = cur.fetchone()
+            # A real DELETE. ROOM_AMENITY rows go with it (ON DELETE CASCADE),
+            # so unlike a room, an amenity can always be deleted.
+            cur.execute("DELETE FROM AMENITY WHERE amenity_id = %s", (amenity_id,))
+            deleted = cur.rowcount
+            conn.commit()
+        except mysql.connector.Error:
+            conn.rollback()
+            flash("Something went wrong with the database. Please try again.", "error")
+            return redirect(url_for("admin.amenities"))
+    finally:
+        conn.close()
+
+    if deleted == 0 or found is None:
+        flash("That amenity does not exist.", "error")
+    else:
+        n = found["room_count"]
+        flash(f"Amenity {found['amenity_name']} deleted. "
+              f"It was also removed from {n} room{'' if n == 1 else 's'}.", "ok")
+    return redirect(url_for("admin.amenities"))

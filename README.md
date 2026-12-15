@@ -65,13 +65,16 @@ A trigger can't do the promotion: MySQL doesn't let a trigger on `RESERVATION` i
 
 ```
 study-room-reservation/
-  main.py                 Flask app: homepage, /health, registers the feature blueprints
+  main.py                 Flask app: status page (/), start page (/home), /health, registers the feature blueprints
   db.py                   MySQL connection (DB_* settings, secrets from Secret Manager, campus time zone)
   reservations.py         Search, book, change, cancel, check in, waitlist (rules + routes)
   reports.py              Reports page: the Phase 3/4 queries with filters and their SQL
   race.py                 Race test page: 20 bookings at once, with and without the lock
+  admin.py                Administrator pages: pick an admin, create/list/edit/delete rooms and amenities
   templates/
-    index.html            Homepage with the live database check
+    index.html            Status page with the live database check
+    home.html             Start page with links to every feature (/home)
+    admin/                Pick an admin, rooms and amenities lists and forms
     reservations/         Shared layout, find a room, my reservations, reservation page
     reports.html          Reports page
     race.html             Race test page
@@ -130,7 +133,7 @@ The database on the VM is changed by hand: SSH into `group2phase3sql`, then `sud
 | Update a reservation (room, time, group size) | Complete | `update_reservation()`, `/reservations/<id>/update` |
 | Cancel a reservation | Complete | `cancel_reservation()` calls the `cancel_reservation` procedure |
 | Check in | Complete | `check_in()`, open for the first 15 minutes |
-| Administrator CRUD for rooms and amenities, including a real DELETE | Not started | Ziyue |
+| Administrator CRUD for rooms and amenities, including a real DELETE | Complete | `admin.py`: `/admin/rooms` and `/admin/amenities` (create, list, edit, delete). A room with reservations, closures or waitlist entries can't be deleted (FK, error 1451); deleting an amenity removes it from every room (`ON DELETE CASCADE`) |
 | Run the Phase 3/4 queries from the web page and show the results | Complete | `reports.py`, `/reports` (Q7, Q9, Q12-Q15) |
 | Error handling: bad time range | Complete | `update_reservation()` |
 | Error handling: room capacity | Complete | `update_reservation()`, suggests a bigger free room |
@@ -188,7 +191,7 @@ Never commit passwords or `.env` files.
 
 | Member | Contributions This Phase |
 |---|---|
-| Ziyue Wang | |
+| Ziyue Wang | **Administrator pages:** pick-an-admin page; create, list, edit and delete for rooms and amenities, with a real DELETE. Errors for duplicate room numbers and amenity names, unknown building, capacity below an active booking, and rooms that still have reservations, closures or waitlist entries.<br>**Navigation:** `/home` start page with links to every feature, and the Admin link in the nav bar. |
 | Meixuan Li | **Room search and reservation creation:** Implemented room availability search with time and capacity filters, reservation creation, input validation, conflict prevention using transactions and row-level locking, and booking confirmation notifications. Added 12 automated tests for search and booking.<br>**Sample data and demo preparation:** Updated dbDML.sql with demonstration data, updated check-in reservations on the VM, verified them on the live website, and packaged the final SQL scripts. |
 | Shivani Radhakrishnan | **Reservation changes (#1, #2, #10):** update, cancel and check-in, each in one transaction with row locks; ownership checks; errors for bad times, capacity, conflicts and closures, with three ways out (another room, another time that day, the waitlist) and one-click "Use this"; notifications, status history and "Show SQL" on the page.<br>**Waitlist (#11):** `WAITLIST` table, `promote_waitlist` procedure called from `cancel_reservation`, join/leave, place in line, campus time zone on every connection.<br>**No double booking (#9, #12):** `tests/test_concurrency.py` (20 at once) and the live Race test page.<br>**Design and deployment (#3, #7):** page design for all pages, Flask key in Secret Manager, App Engine deploys, VM database fixes.<br>**Repository:** set up this repo, README, PR template and CI. |
 | Yuqing Lei | **Reports:** Added `/reports` with Q7, Q9, Q12–Q15, date and threshold validation, result tables and SQL previews. Added Phase 4 queries in `sql/dbSQL.sql`. |

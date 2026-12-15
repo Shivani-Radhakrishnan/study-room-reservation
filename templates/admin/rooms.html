@@ -6,6 +6,10 @@
   <form method="get" action="{{ url_for('admin.room_new') }}"><button type="submit">New room</button></form>
 </div>
 <p class="subtitle">All study rooms. Administrators can add, change and delete rooms.</p>
+<div class="nav" style="margin-bottom:16px">
+  <a href="{{ url_for('admin.rooms') }}" class="active">Rooms</a>
+  <a href="{{ url_for('admin.amenities') }}">Amenities</a>
+</div>
 <div class="card" style="padding-top:18px">
   {% if rooms %}
   <table>
