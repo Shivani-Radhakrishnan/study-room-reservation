@@ -142,8 +142,10 @@ def room_edit(room_id):
     conn = get_connection()
     try:
         cur = conn.cursor(dictionary=True)
-        cur.execute("SELECT building_id, room_number, capacity FROM ROOM WHERE room_id = %s",
-                    (room_id,))
+        # Same row lock as booking, so no booking slips in between the capacity check and the UPDATE.
+        row_lock = " FOR UPDATE" if request.method == "POST" else ""
+        cur.execute("SELECT building_id, room_number, capacity FROM ROOM WHERE room_id = %s"
+                    + row_lock, (room_id,))
         form = cur.fetchone()
         if form is None:
             abort(404)
