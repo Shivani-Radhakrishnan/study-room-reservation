@@ -31,8 +31,19 @@ def get_db_password():
     return _password
 
 
+def _campus_offset():
+    """'-08:00' style offset, so NOW() inside procedures uses campus time, not the VM's UTC."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    offset = datetime.now(ZoneInfo(os.environ.get("CAMPUS_TZ", "America/Los_Angeles"))).utcoffset()
+    minutes = int(offset.total_seconds() // 60)
+    sign = "-" if minutes < 0 else "+"
+    return f"{sign}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}"
+
+
 def get_connection(database=DB_NAME):
-    return mysql.connector.connect(
+    conn = mysql.connector.connect(
         host=DB_HOST,
         port=DB_PORT,
         user=DB_USER,
@@ -40,3 +51,7 @@ def get_connection(database=DB_NAME):
         database=database,
         connection_timeout=5,
     )
+    cur = conn.cursor()
+    cur.execute("SET time_zone = %s", (_campus_offset(),))
+    cur.close()
+    return conn

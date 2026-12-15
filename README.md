@@ -1,6 +1,6 @@
 # Study Room Reservation System
 
-Students on campus waste time walking between buildings to find a free study room, and rooms that are booked often sit empty because nobody shows up. This is a web app for **students and campus administrators** built for CS 5200 (Database Management Systems). Students search for free rooms, book them for a group, change or cancel the booking, and check in when they arrive. Administrators manage buildings, rooms and amenities, and can close a room for repairs. The data lives in MySQL, and the rules that keep it consistent (no double booking, room capacity, status history) are enforced by the database and by transactions in the app.
+Students on campus waste time walking between buildings to find a free study room, and rooms that are booked often sit empty because nobody shows up. This is a web app for **students and campus administrators** built for CS 5200 (Database Management Systems). Students search for free rooms, book them for a group, change or cancel the booking, and check in when they arrive. Administrators manage buildings, rooms and amenities, and can close a room for repairs. When a room is taken, students can join a waitlist, and the database gives a freed room to whoever waited longest. The data lives in MySQL, and the rules that keep it consistent (no double booking, room capacity, status history, waitlist order) are enforced by the database and by transactions in the app.
 
 **Live app:** https://db-group2-513800.uc.r.appspot.com (Flask on Google App Engine, MySQL on a Compute Engine VM, project `DB-GROUP2`)
 
@@ -39,22 +39,46 @@ flowchart TB
     C --> D{"Your reservation and still booked?"}
     D -- no --> R[ROLLBACK and show error]
     D -- yes --> F{"Fits the room?<br/>No other booking?<br/>Room not closed?"}
-    F -- no --> S["ROLLBACK, show error and<br/>free rooms from room_is_available()"]
-    F -- yes --> U["UPDATE RESERVATION<br/>INSERT NOTIFICATION<br/>COMMIT"]
+    F -- no --> S["ROLLBACK, show error and 3 ways out:<br/>another room · another time that day · join the waitlist"]
+    F -- yes --> U["UPDATE RESERVATION<br/>INSERT NOTIFICATION"]
+    U --> W["Old slot freed:<br/>CALL promote_waitlist(...)"] --> K[COMMIT]
 ```
+
+**Cancelling, and the waitlist** (one transaction inside MySQL):
+
+```mermaid
+flowchart LR
+    A["CALL cancel_reservation"] --> B["status = cancelled<br/>history row · notification"]
+    B --> C["CALL promote_waitlist(room, start, end)"]
+    C --> D{"Oldest waiting student<br/>who fits and is free?"}
+    D -- no --> K[COMMIT]
+    D -- yes --> E["Move their booking there,<br/>or INSERT a new one"]
+    E --> T["Trigger writes the new<br/>booking's history row 1"]
+    T --> N["Notification:<br/>'A spot opened up'"] --> D
+```
+
+A trigger can't do the promotion: MySQL doesn't let a trigger on `RESERVATION` insert into `RESERVATION` (error 1442), so `cancel_reservation` calls the `promote_waitlist` procedure before its `COMMIT`.
+
+**No double booking.** Booking, changing and promoting all lock the room row (`SELECT ... FOR UPDATE`) before checking `room_is_available()`. The **Race test** page (`/race`) shows it live: 20 bookings for the same room and hour at the same instant give 1 saved and 19 refused; the same check without the lock saves all 20.
 
 ## Repository Structure
 
 ```
 study-room-reservation/
   main.py                 Flask app: homepage, /health, registers the feature blueprints
-  db.py                   MySQL connection (reads DB_* settings; password from Secret Manager on App Engine)
-  reservations.py         Change, cancel and check in to reservations (rules + routes)
+  db.py                   MySQL connection (DB_* settings, secrets from Secret Manager, campus time zone)
+  reservations.py         Search, book, change, cancel, check in, waitlist (rules + routes)
+  reports.py              Reports page: the Phase 3/4 queries with filters and their SQL
+  race.py                 Race test page: 20 bookings at once, with and without the lock
   templates/
     index.html            Homepage with the live database check
-    reservations/         Pages for choosing a student, listing reservations and managing one
+    reservations/         Shared layout, find a room, my reservations, reservation page
+    reports.html          Reports page
+    race.html             Race test page
   sql/
-    dbDDL.sql             12 tables, indexes, view, function, trigger and procedure
+    dbDDL.sql             13 tables, indexes, view, function, trigger and 2 procedures
+    dbDML.sql             Sample data (7-15 rows per table)
+    dbSQL.sql             The Phase 3/4 queries with expected output
     dbDROP.sql            Drops every object in dependency order
   tests/                  pytest tests (need a MySQL server you can wipe)
   app.yaml                App Engine config (VM IP, VPC connector, secret name)
@@ -79,7 +103,7 @@ python3 -m venv .venv
 # Create the database on a local MySQL
 mysql -u root -e "CREATE DATABASE study_room"
 mysql -u root study_room < sql/dbDDL.sql
-mysql -u root study_room < sql/dbDML.sql      # once it is added
+mysql -u root study_room < sql/dbDML.sql
 
 # Run the app on http://127.0.0.1:8080
 DB_HOST=127.0.0.1 DB_USER=root DB_PASSWORD= DB_NAME=study_room .venv/bin/python main.py
@@ -100,29 +124,38 @@ The database on the VM is changed by hand: SSH into `group2phase3sql`, then `sud
 
 | Requirement (Phase 5) | Status | Where to Find It |
 |---|---|---|
-| Search for available rooms | Not started | Meixuan |
-| Create a reservation | Not started | Meixuan |
+| Search for available rooms | Complete | `search_rooms()`, `/reservations/search` |
+| Create a reservation | Complete | `create_reservation()`, locks the room before checking it |
 | View a student's reservations | Complete | `reservations.py` (`/reservations/mine`, `/reservations/<id>`) |
 | Update a reservation (room, time, group size) | Complete | `update_reservation()`, `/reservations/<id>/update` |
 | Cancel a reservation | Complete | `cancel_reservation()` calls the `cancel_reservation` procedure |
 | Check in | Complete | `check_in()`, open for the first 15 minutes |
 | Administrator CRUD for rooms and amenities, including a real DELETE | Not started | Ziyue |
-| Run the Phase 3/4 queries from the web page and show the results | Not started | Yuqing |
+| Run the Phase 3/4 queries from the web page and show the results | Complete | `reports.py`, `/reports` (Q7, Q9, Q12-Q15) |
 | Error handling: bad time range | Complete | `update_reservation()` |
 | Error handling: room capacity | Complete | `update_reservation()`, suggests a bigger free room |
-| Error handling: booking conflicts and room closures | Complete | `update_reservation()`, suggests free rooms |
+| Error handling: booking conflicts and room closures | Complete | `update_reservation()`, offers another room, another time that day, or the waitlist |
+| Waitlist with automatic promotion | Complete | `WAITLIST` table, `promote_waitlist` procedure, `join_waitlist()` |
+| No double booking under concurrent requests | Complete | Row locks in every write path; `tests/test_concurrency.py`, live on `/race` |
 | Only the owner can change a reservation | Complete | `_load_owned()`, 403 on someone else's page |
 | Login | Not started | A "pick a student" page stands in for login (see Known Issues) |
-| Database objects: trigger, procedure, function, view | Complete | `sql/dbDDL.sql` |
+| Database objects: trigger, procedures, function, view | Complete | `sql/dbDDL.sql`: `trg_reservation_initial_history`, `cancel_reservation`, `promote_waitlist`, `room_is_available`, `reservation_details` |
 
 ## Testing
 
-- **Reservation rules and pages (pytest), 29 tests** in `tests/test_reservations.py`, run against a real MySQL so the trigger and procedure run too:
+**64 tests (pytest)**, run against a real MySQL so the trigger and procedures run too:
+
+- **`tests/test_reservations.py` (33):**
   - update: valid change, end before start, start in the past, zero people, over capacity, double booking, room closed, unknown room, back-to-back booking allowed, someone else's reservation, not booked anymore
   - cancel: status and history, cancelling twice, someone else's reservation, missing reservation
   - check-in: inside the window, too early, too late, twice, someone else's reservation, short bookings
   - free-room suggestions, the SQL log with `START TRANSACTION` / `COMMIT` / `ROLLBACK`, date display past midnight
   - pages: typed values kept after an error, notifications shown, forms hidden after cancelling, 403 for another student
+  - other times the same day, nothing fits at all, one-click "Use this"
+- **`tests/test_booking.py` (12):** search and create, and every way a new booking is refused
+- **`tests/test_waitlist.py` (14):** the first in line gets the slot, groups too big are skipped, several short waits, moving an existing booking, freeing a slot by moving away, joining rules, place in line, pages
+- **`tests/test_concurrency.py` (2):** 20 bookings at the same instant on 20 connections: with the lock 1 saved and 19 refused; without it all 20 saved
+- **`tests/test_race.py` (3):** the race page gives the same results and deletes its own rows
 - **CI:** GitHub Actions starts MySQL 8.4 and runs the tests on every push and pull request (`.github/workflows/tests.yml`).
 
 ```bash
@@ -136,6 +169,8 @@ TEST_DB_HOST=127.0.0.1 TEST_DB_PORT=3306 TEST_DB_USER=root TEST_DB_PASSWORD= .ve
 - Times are stored in campus time (`America/Los_Angeles`, set by `CAMPUS_TZ`), not UTC.
 - Changing a reservation's time does not add a status-history row, because the status stays `booked`. The change is recorded as a `reservation_update` notification instead.
 - The database on the VM is updated by hand, not by the deploy.
+- Promotion doesn't chain: when a waitlisted booking moves, its old slot is not offered to the waitlist again in the same step.
+- The race test page can be opened by anyone; it only uses an empty slot (Jan 20, 2027) and deletes its own rows.
 - Running `dbDDL.sql` on its own drops and recreates the tables, so it deletes all data.
 
 ## How We Work
@@ -155,7 +190,7 @@ Never commit passwords or `.env` files.
 |---|---|
 | Ziyue Wang | |
 | Meixuan Li | |
-| Shivani Radhakrishnan | **Reservation changes (#1, #2):** `reservations.py` with update, cancel and check-in, each in one transaction with row locks; ownership checks; errors for bad times, capacity, conflicts and closures, with free-room suggestions from `room_is_available()`; notifications and status history on the page; a "Show SQL" view of the last action; 29 tests and the CI workflow.<br>**Repository:** set up this repo, README, PR template and CI. |
+| Shivani Radhakrishnan | **Reservation changes (#1, #2, #10):** update, cancel and check-in, each in one transaction with row locks; ownership checks; errors for bad times, capacity, conflicts and closures, with three ways out (another room, another time that day, the waitlist) and one-click "Use this"; notifications, status history and "Show SQL" on the page.<br>**Waitlist (#11):** `WAITLIST` table, `promote_waitlist` procedure called from `cancel_reservation`, join/leave, place in line, campus time zone on every connection.<br>**No double booking (#9, #12):** `tests/test_concurrency.py` (20 at once) and the live Race test page.<br>**Design and deployment (#3, #7):** page design for all pages, Flask key in Secret Manager, App Engine deploys, VM database fixes.<br>**Repository:** set up this repo, README, PR template and CI. |
 | Yuqing Lei | **Reports:** Added `/reports` with Q7, Q9, Q12–Q15, date and threshold validation, result tables and SQL previews. Added Phase 4 queries in `sql/dbSQL.sql`. |
 
 <details>

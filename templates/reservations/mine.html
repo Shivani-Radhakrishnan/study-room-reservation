@@ -24,4 +24,29 @@
   <p class="empty">No reservations yet. <a href="{{ url_for('reservations.search') }}">Find a room</a></p>
   {% endif %}
 </div>
+{% if waits %}
+<h1 style="font-size:20px;margin-top:28px">My waitlist</h1>
+<p class="subtitle">If a room you're waiting for frees up, the database gives it to the first in line.</p>
+<div class="card" style="padding-top:18px">
+  <table>
+    <thead><tr><th>Room</th><th>When</th><th>People</th><th>Status</th><th></th></tr></thead>
+    <tbody>
+    {% for w in waits %}
+    <tr>
+      <td>{{ w.building_code }} {{ w.room_number }}</td>
+      <td>{{ w.start_time | span(w.end_time) }}</td>
+      <td>{{ w.number_of_people }}</td>
+      <td>{% if w.status == 'waiting' %}<span class="status status-checked_in">#{{ w.position }} in line</span>
+          {% else %}<span class="status status-booked">got it</span>{% endif %}</td>
+      <td style="text-align:right">
+        {% if w.status == 'promoted' %}<a href="{{ url_for('reservations.detail', reservation_id=w.promoted_reservation_id) }}">Open →</a>
+        {% else %}<form method="post" action="{{ url_for('reservations.leave', waitlist_id=w.waitlist_id) }}" style="display:inline">
+          <button type="submit" class="secondary" style="height:32px">Leave</button></form>{% endif %}
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 {% endblock %}

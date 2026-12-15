@@ -9,12 +9,14 @@ from db import DB_NAME, get_connection, read_secret
 from reports import bp as reports_bp
 from admin import bp as admin_bp
 from reservations import bp as reservations_bp
+from race import bp as race_bp
 
 app = Flask(__name__)
 # Signs the session cookie (who is acting) and flash messages.
 # On App Engine it comes from Secret Manager; locally a dev key is fine.
 app.secret_key = read_secret("FLASK_SECRET_KEY_SECRET", "FLASK_SECRET_KEY", "dev-only-change-me")
 app.register_blueprint(reservations_bp)
+app.register_blueprint(race_bp)
 app.register_blueprint(reports_bp)
 app.register_blueprint(admin_bp)
 

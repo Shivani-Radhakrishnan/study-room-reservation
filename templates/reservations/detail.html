@@ -9,14 +9,63 @@
 <div class="flash error">
   <div>
     {{ error }}
-    {% if suggestions %}
-      <div class="hint">These rooms are free at that time:</div>
-      <ul>
-        {% for s in suggestions %}<li>{{ s.building_code }} {{ s.room_number }} (fits {{ s.capacity }})</li>{% endfor %}
-      </ul>
+    {% if not suggestions and not times and not can_wait %}
+      <div class="hint">No room fits {{ form.number_of_people }} people that day. Try a smaller group or another day.</div>
     {% endif %}
   </div>
 </div>
+{% if suggestions or times or can_wait %}
+<div class="card options">
+  <h2>Here's what you can do instead</h2>
+  {% if suggestions %}
+  <div class="option-group">
+    <div class="option-title">Same time, another room</div>
+    {% for s in suggestions %}
+    <form method="post" action="{{ url_for('reservations.update', reservation_id=r.reservation_id) }}" class="option">
+      <div><strong>{{ s.building_code }} {{ s.room_number }}</strong>
+        <span class="muted">fits {{ s.capacity }} · {{ form.start_time[11:16] }} – {{ form.end_time[11:16] }}</span></div>
+      <input type="hidden" name="room_id" value="{{ s.room_id }}">
+      <input type="hidden" name="start_time" value="{{ form.start_time }}">
+      <input type="hidden" name="end_time" value="{{ form.end_time }}">
+      <input type="hidden" name="number_of_people" value="{{ form.number_of_people }}">
+      <button type="submit" class="secondary">Use this</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if times %}
+  <div class="option-group">
+    <div class="option-title">Another time {{ times[0].start_time.strftime('%a, %b %d') }}</div>
+    {% for t in times %}
+    <form method="post" action="{{ url_for('reservations.update', reservation_id=r.reservation_id) }}" class="option">
+      <div><strong>{{ t.start_time.strftime('%H:%M') }} – {{ t.end_time.strftime('%H:%M') }}</strong>
+        <span class="muted">{{ t.building_code }} {{ t.room_number }} · fits {{ t.capacity }}</span></div>
+      <input type="hidden" name="room_id" value="{{ t.room_id }}">
+      <input type="hidden" name="start_time" value="{{ t.start_time.strftime('%Y-%m-%dT%H:%M') }}">
+      <input type="hidden" name="end_time" value="{{ t.end_time.strftime('%Y-%m-%dT%H:%M') }}">
+      <input type="hidden" name="number_of_people" value="{{ form.number_of_people }}">
+      <button type="submit" class="secondary">Use this</button>
+    </form>
+    {% endfor %}
+  </div>
+  {% endif %}
+  {% if can_wait %}
+  {% set wanted = rooms | selectattr('room_id', 'equalto', form.room_id) | first %}
+  <div class="option-group">
+    <div class="option-title">Or wait for this room</div>
+    <form method="post" action="{{ url_for('reservations.join', reservation_id=r.reservation_id) }}" class="option">
+      <div><strong>{{ wanted.building_code }} {{ wanted.room_number }} · {{ form.start_time[11:16] }} – {{ form.end_time[11:16] }}</strong>
+        <span class="muted">if it frees up, your booking moves there automatically</span></div>
+      <input type="hidden" name="room_id" value="{{ form.room_id }}">
+      <input type="hidden" name="start_time" value="{{ form.start_time }}">
+      <input type="hidden" name="end_time" value="{{ form.end_time }}">
+      <input type="hidden" name="number_of_people" value="{{ form.number_of_people }}">
+      <button type="submit">Join the waitlist</button>
+    </form>
+  </div>
+  {% endif %}
+</div>
+{% endif %}
 {% endif %}
 
 <h1>Reservation {{ r.reservation_id }} <span class="status status-{{ r.status }}">{{ r.status | replace('_', ' ') }}</span></h1>
@@ -27,6 +76,20 @@
   <div class="stat"><div class="k">When</div><div class="v">{{ r.start_time.strftime('%a, %b %d') }}</div><div class="s">{{ r.start_time.strftime('%H:%M') }} – {{ r.end_time.strftime('%H:%M') }}{% if r.end_time.date() != r.start_time.date() %} (next day){% endif %}</div></div>
   <div class="stat"><div class="k">Group</div><div class="v">{{ r.number_of_people }} {{ 'person' if r.number_of_people == 1 else 'people' }}</div><div class="s">Booked by student {{ r.student_id }}</div></div>
 </div>
+
+{% if my_waits %}
+<div class="card">
+  <h2>On the waitlist</h2>
+  {% for w in my_waits %}
+  <form method="post" action="{{ url_for('reservations.leave', waitlist_id=w.waitlist_id) }}" class="option">
+    <div><strong>{{ w.building_code }} {{ w.room_number }} · {{ w.start_time.strftime('%a %H:%M') }} – {{ w.end_time.strftime('%H:%M') }}</strong>
+      <span class="muted">#{{ w.position }} in line · {{ w.number_of_people }} people · moves here automatically if it frees up</span></div>
+    <input type="hidden" name="back" value="{{ url_for('reservations.detail', reservation_id=r.reservation_id) }}">
+    <button type="submit" class="secondary">Leave</button>
+  </form>
+  {% endfor %}
+</div>
+{% endif %}
 
 {% if booked %}
 <div class="card">
@@ -74,6 +137,12 @@
   </div>
   <div class="card">
     <h2>Cancel</h2>
+    {% if waiting_here %}
+    <p class="muted" style="margin-top:0">
+      <strong>{{ waiting_here }} {{ 'student is' if waiting_here == 1 else 'students are' }} waiting</strong> for this room at this time.
+      If you cancel, the first in line gets it automatically.
+    </p>
+    {% endif %}
     <form method="post" action="{{ url_for('reservations.cancel', reservation_id=r.reservation_id) }}" class="row"
           onsubmit="return confirm('Cancel this reservation?');">
       <div class="grow">

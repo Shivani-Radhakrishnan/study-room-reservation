@@ -5,9 +5,11 @@
 -- ============================================================
 
 DROP PROCEDURE IF EXISTS cancel_reservation;
+DROP PROCEDURE IF EXISTS promote_waitlist;
 DROP FUNCTION IF EXISTS room_is_available;
 DROP TRIGGER IF EXISTS trg_reservation_initial_history;
 DROP VIEW IF EXISTS reservation_details;
+DROP TABLE IF EXISTS WAITLIST;
 DROP TABLE IF EXISTS RESERVATION_STATUS_HISTORY;
 DROP TABLE IF EXISTS NOTIFICATION;
 DROP TABLE IF EXISTS ROOM_CLOSURE;
@@ -153,8 +155,32 @@ CREATE TABLE RESERVATION_STATUS_HISTORY(
 
 
 -- Index for the availability and conflict queries
+-- Students waiting for a room and time that is already taken.
+-- replaces_reservation_id: the booking to move there once it frees up (NULL = make a new booking).
+CREATE TABLE WAITLIST (
+    waitlist_id             varchar(50),
+    student_id              varchar(50) NOT NULL,
+    room_id                 varchar(50) NOT NULL,
+    start_time              datetime NOT NULL,
+    end_time                datetime NOT NULL,
+    number_of_people        int NOT NULL,
+    status                  varchar(20) NOT NULL DEFAULT 'waiting',
+    replaces_reservation_id varchar(50) NULL,
+    promoted_reservation_id varchar(50) NULL,
+    created_at              datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (waitlist_id),
+    FOREIGN KEY (student_id) REFERENCES STUDENT(user_id),
+    FOREIGN KEY (room_id) REFERENCES ROOM(room_id),
+    FOREIGN KEY (replaces_reservation_id) REFERENCES RESERVATION(reservation_id),
+    FOREIGN KEY (promoted_reservation_id) REFERENCES RESERVATION(reservation_id),
+    CHECK (start_time < end_time),
+    CHECK (number_of_people > 0),
+    CHECK (status IN ('waiting', 'promoted', 'cancelled', 'expired'))
+);
+
 CREATE INDEX idx_res_room_time ON RESERVATION (room_id, start_time, end_time);
 CREATE INDEX idx_closure_room_time ON ROOM_CLOSURE (room_id, start_time, end_time);
+CREATE INDEX idx_waitlist_room_time ON WAITLIST (room_id, status, start_time, end_time);
 
 -- ------------------------------------------------------------
 -- View: reservation details with student, room and building
@@ -206,6 +232,67 @@ END //
 -- Trigger: every new reservation gets history event 1 ('booked').
 -- dbDML.sql should NOT insert event_no 1; only later events.
 -- ------------------------------------------------------------
+-- Procedure: a room and time just freed up. Give it to whoever
+-- has waited longest and still fits, one after another, until
+-- nobody else fits. Runs inside the caller's transaction (no
+-- COMMIT here). A trigger on RESERVATION cannot insert into
+-- RESERVATION itself (MySQL error 1442), so this is a procedure.
+-- New bookings it makes still get history row 1 from the trigger.
+-- ------------------------------------------------------------
+CREATE PROCEDURE promote_waitlist(IN p_room_id VARCHAR(50), IN p_start DATETIME, IN p_end DATETIME)
+BEGIN
+    DECLARE v_wid, v_student, v_replaces, v_res, v_lock VARCHAR(50);
+    DECLARE v_start, v_end DATETIME;
+    DECLARE v_people INT;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_wid = NULL;
+
+    -- Same lock as booking and updating: one change to this room at a time.
+    SELECT room_id INTO v_lock FROM ROOM WHERE room_id = p_room_id FOR UPDATE;
+
+    promote: LOOP
+        SET v_wid = NULL;
+        SELECT w.waitlist_id, w.student_id, w.replaces_reservation_id, w.start_time, w.end_time, w.number_of_people
+          INTO v_wid, v_student, v_replaces, v_start, v_end, v_people
+        FROM WAITLIST w
+        JOIN ROOM rm ON rm.room_id = w.room_id
+        WHERE w.room_id = p_room_id
+          AND w.status = 'waiting'
+          AND w.start_time < p_end AND w.end_time > p_start
+          AND rm.capacity >= w.number_of_people
+          AND room_is_available(w.room_id, w.start_time, w.end_time)
+        ORDER BY w.created_at, w.waitlist_id
+        LIMIT 1
+        FOR UPDATE;
+
+        IF v_wid IS NULL THEN
+            LEAVE promote;
+        END IF;
+
+        IF v_replaces IS NOT NULL
+           AND EXISTS (SELECT 1 FROM RESERVATION WHERE reservation_id = v_replaces AND status = 'booked') THEN
+            -- Move the student's existing booking into the freed slot.
+            UPDATE RESERVATION
+               SET room_id = p_room_id, start_time = v_start, end_time = v_end, number_of_people = v_people
+             WHERE reservation_id = v_replaces;
+            SET v_res = v_replaces;
+            INSERT INTO NOTIFICATION (notification_id, reservation_id, student_id, notification_type, message)
+            VALUES (CONCAT('N-', v_wid), v_res, v_student, 'reservation_update',
+                    CONCAT('A spot opened up. Your booking moved to room ', p_room_id, ' at ', DATE_FORMAT(v_start, '%H:%i'), '.'));
+        ELSE
+            -- Make a new booking; the trigger writes its first history row.
+            SET v_res = CONCAT('R-', v_wid);
+            INSERT INTO RESERVATION (reservation_id, student_id, room_id, number_of_people, start_time, end_time, status, created_at)
+            VALUES (v_res, v_student, p_room_id, v_people, v_start, v_end, 'booked', NOW());
+            INSERT INTO NOTIFICATION (notification_id, reservation_id, student_id, notification_type, message)
+            VALUES (CONCAT('N-', v_wid), v_res, v_student, 'booking_confirmation',
+                    CONCAT('A spot opened up. You are booked in room ', p_room_id, ' at ', DATE_FORMAT(v_start, '%H:%i'), '.'));
+        END IF;
+
+        UPDATE WAITLIST SET status = 'promoted', promoted_reservation_id = v_res WHERE waitlist_id = v_wid;
+    END LOOP;
+END //
+
+-- ------------------------------------------------------------
 CREATE TRIGGER trg_reservation_initial_history
 AFTER INSERT ON RESERVATION
 FOR EACH ROW
@@ -225,6 +312,8 @@ BEGIN
     DECLARE v_status  VARCHAR(50);
     DECLARE v_student VARCHAR(50);
     DECLARE v_next    INT;
+    DECLARE v_room    VARCHAR(50);
+    DECLARE v_start, v_end DATETIME;
 
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -234,7 +323,8 @@ BEGIN
 
     START TRANSACTION;
 
-    SELECT status, student_id INTO v_status, v_student
+    SELECT status, student_id, room_id, start_time, end_time
+      INTO v_status, v_student, v_room, v_start, v_end
     FROM RESERVATION
     WHERE reservation_id = p_reservation_id
     FOR UPDATE;
@@ -258,6 +348,9 @@ BEGIN
     INSERT INTO NOTIFICATION (notification_id, reservation_id, student_id, notification_type, message)
     VALUES (CONCAT('N-', p_reservation_id, '-', v_next), p_reservation_id, v_student, 'cancellation',
             CONCAT('Your reservation ', p_reservation_id, ' was cancelled.'));
+
+    -- The slot is free now: whoever waited longest gets it, in this same transaction.
+    CALL promote_waitlist(v_room, v_start, v_end);
 
     COMMIT;
 END //
