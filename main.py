@@ -23,6 +23,10 @@ app.register_blueprint(admin_bp)
 def index():
     return render_template("index.html", db_name=DB_NAME)
 
+@app.route("/home")
+def home():
+    """Start page with links to every feature."""
+    return render_template("home.html")
 
 @app.route("/health")
 def health():
