@@ -189,7 +189,7 @@ Never commit passwords or `.env` files.
 | Member | Contributions This Phase |
 |---|---|
 | Ziyue Wang | |
-| Meixuan Li | |
+| Meixuan Li | **Room search and reservation creation:** Implemented room availability search with time and capacity filters, reservation creation, input validation, conflict prevention using transactions and row-level locking, and booking confirmation notifications. Added 12 automated tests for search and booking.<br>**Sample data and demo preparation:** Updated dbDML.sql with demonstration data, updated check-in reservations on the VM, verified them on the live website, and packaged the final SQL scripts. |
 | Shivani Radhakrishnan | **Reservation changes (#1, #2, #10):** update, cancel and check-in, each in one transaction with row locks; ownership checks; errors for bad times, capacity, conflicts and closures, with three ways out (another room, another time that day, the waitlist) and one-click "Use this"; notifications, status history and "Show SQL" on the page.<br>**Waitlist (#11):** `WAITLIST` table, `promote_waitlist` procedure called from `cancel_reservation`, join/leave, place in line, campus time zone on every connection.<br>**No double booking (#9, #12):** `tests/test_concurrency.py` (20 at once) and the live Race test page.<br>**Design and deployment (#3, #7):** page design for all pages, Flask key in Secret Manager, App Engine deploys, VM database fixes.<br>**Repository:** set up this repo, README, PR template and CI. |
 | Yuqing Lei | **Reports:** Added `/reports` with Q7, Q9, Q12–Q15, date and threshold validation, result tables and SQL previews. Added Phase 4 queries in `sql/dbSQL.sql`. |
 
