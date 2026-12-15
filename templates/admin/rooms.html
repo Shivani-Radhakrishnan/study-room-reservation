@@ -1,12 +1,15 @@
 {% extends "reservations/base.html" %}
 {% block title %}Rooms{% endblock %}
 {% block content %}
-<h1>Rooms</h1>
+<div class="row" style="justify-content:space-between;align-items:center">
+  <h1>Rooms</h1>
+  <form method="get" action="{{ url_for('admin.room_new') }}"><button type="submit">New room</button></form>
+</div>
 <p class="subtitle">All study rooms. Administrators can add, change and delete rooms.</p>
 <div class="card" style="padding-top:18px">
   {% if rooms %}
   <table>
-    <thead><tr><th>ID</th><th>Building</th><th>Room</th><th>Capacity</th></tr></thead>
+    <thead><tr><th>ID</th><th>Building</th><th>Room</th><th>Capacity</th><th></th></tr></thead>
     <tbody>
     {% for room in rooms %}
     <tr>
@@ -14,6 +17,14 @@
       <td>{{ room.building_code }}</td>
       <td>{{ room.room_number }}</td>
       <td>{{ room.capacity }}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <a href="{{ url_for('admin.room_edit', room_id=room.room_id) }}">Edit</a>
+        <form method="post" action="{{ url_for('admin.room_delete', room_id=room.room_id) }}"
+              style="display:inline;margin-left:12px"
+              onsubmit="return confirm('Delete room {{ room.building_code }} {{ room.room_number }}?');">
+          <button type="submit" class="danger-outline" style="height:32px;padding:0 12px">Delete</button>
+        </form>
+      </td>
     </tr>
     {% endfor %}
     </tbody>
