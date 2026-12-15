@@ -1,0 +1,40 @@
+{% extends "reservations/base.html" %}
+{% block title %}Amenities{% endblock %}
+{% block content %}
+<div class="row" style="justify-content:space-between;align-items:center">
+  <h1>Amenities</h1>
+  <form method="get" action="{{ url_for('admin.amenity_new') }}"><button type="submit">New amenity</button></form>
+</div>
+<p class="subtitle">Equipment a room can have. Deleting an amenity also removes it from every room.</p>
+<div class="nav" style="margin-bottom:16px">
+  <a href="{{ url_for('admin.rooms') }}">Rooms</a>
+  <a href="{{ url_for('admin.amenities') }}" class="active">Amenities</a>
+</div>
+<div class="card" style="padding-top:18px">
+  {% if amenities %}
+  <table>
+    <thead><tr><th>ID</th><th>Name</th><th>Description</th><th>Rooms</th><th></th></tr></thead>
+    <tbody>
+    {% for a in amenities %}
+    <tr>
+      <td><strong>{{ a.amenity_id }}</strong></td>
+      <td>{{ a.amenity_name }}</td>
+      <td>{{ a.description or '' }}</td>
+      <td>{{ a.room_count }}</td>
+      <td style="text-align:right;white-space:nowrap">
+        <a href="{{ url_for('admin.amenity_edit', amenity_id=a.amenity_id) }}">Edit</a>
+        <form method="post" action="{{ url_for('admin.amenity_delete', amenity_id=a.amenity_id) }}"
+              style="display:inline;margin-left:12px"
+              onsubmit="return confirm('Delete amenity {{ a.amenity_name }}? It will be removed from {{ a.room_count }} room(s).');">
+          <button type="submit" class="danger-outline" style="height:32px;padding:0 12px">Delete</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No amenities yet.</p>
+  {% endif %}
+</div>
+{% endblock %}

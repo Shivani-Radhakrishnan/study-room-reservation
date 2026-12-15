@@ -7,6 +7,7 @@ from flask import Flask, jsonify, render_template
 
 from db import DB_NAME, get_connection, read_secret
 from reports import bp as reports_bp
+from admin import bp as admin_bp
 from reservations import bp as reservations_bp
 from race import bp as race_bp
 
@@ -17,12 +18,17 @@ app.secret_key = read_secret("FLASK_SECRET_KEY_SECRET", "FLASK_SECRET_KEY", "dev
 app.register_blueprint(reservations_bp)
 app.register_blueprint(race_bp)
 app.register_blueprint(reports_bp)
+app.register_blueprint(admin_bp)
 
 
 @app.route("/")
 def index():
     return render_template("index.html", db_name=DB_NAME)
 
+@app.route("/home")
+def home():
+    """Start page with links to every feature."""
+    return render_template("home.html")
 
 @app.route("/health")
 def health():

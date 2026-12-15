@@ -1,0 +1,38 @@
+{% extends "reservations/base.html" %}
+{% block title %}Home{% endblock %}
+{% block content %}
+<h1>Study Room Reservation System</h1>
+<p class="subtitle">Choose a feature. Every page also has these links in the bar at the top.</p>
+<div class="grid-2">
+  <a class="card" href="{{ url_for('reservations.search') }}" style="text-decoration:none;color:inherit">
+    <h2>Students</h2>
+    <p><strong>Find a room</strong></p>
+    <p class="muted">Search for a free room and book it for your group.</p>
+  </a>
+  <a class="card" href="{{ url_for('reservations.mine') }}" style="text-decoration:none;color:inherit">
+    <h2>Students</h2>
+    <p><strong>My reservations</strong></p>
+    <p class="muted">Change, cancel or check in to a reservation, or join a waitlist.</p>
+  </a>
+  <a class="card" href="{{ url_for('admin.rooms') }}" style="text-decoration:none;color:inherit">
+    <h2>Administrators</h2>
+    <p><strong>Manage rooms and amenities</strong></p>
+    <p class="muted">Create, edit and delete rooms and amenities.</p>
+  </a>
+  <a class="card" href="{{ url_for('reports.index') }}" style="text-decoration:none;color:inherit">
+    <h2>Reports</h2>
+    <p><strong>SQL reports</strong></p>
+    <p class="muted">Run the Phase 3/4 queries and see the results.</p>
+  </a>
+  <a class="card" href="{{ url_for('race.index') }}" style="text-decoration:none;color:inherit">
+    <h2>Testing</h2>
+    <p><strong>Race test</strong></p>
+    <p class="muted">20 simultaneous bookings of the same room.</p>
+  </a>
+  <a class="card" href="{{ url_for('index') }}" style="text-decoration:none;color:inherit">
+    <h2>System</h2>
+    <p><strong>System status</strong></p>
+    <p class="muted">Database connection check and architecture.</p>
+  </a>
+</div>
+{% endblock %}

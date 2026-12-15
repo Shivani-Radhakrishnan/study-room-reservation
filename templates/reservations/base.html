@@ -170,6 +170,7 @@
         <a href="{{ url_for('reservations.mine') }}" class="{{ 'active' if ep in ('reservations.mine', 'reservations.detail', 'reservations.update') }}">My reservations</a>
         <a href="{{ url_for('reports.index') }}" class="{{ 'active' if ep.startswith('reports.') }}">Reports</a>
         <a href="{{ url_for('race.index') }}" class="{{ 'active' if ep.startswith('race.') }}">Race test</a>
+        <a href="{{ url_for('admin.rooms') }}" class="{{ 'active' if ep.startswith('admin.') }}">Admin</a>
       </nav>
       <div class="who">
         {% if session.student_id %}
